@@ -55,8 +55,10 @@ import {
   saveCurrencyPrefs
 } from './currencies';
 import {
+  allocatePersonSettlement,
   cleanCategoryString,
   computeAnalytics,
+  computeClearedMyShare,
   computeSplitShareFromPreset,
   computeSplitSummary,
   createDayGroupFormatter,
@@ -1740,6 +1742,172 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     [transactions, accounts, homeCurrency]
   );
 
+  const updateSplitShares = async (updates) => {
+    const validUpdates = updates.filter((u) => u?.tx);
+    if (validUpdates.length === 0) return [];
+
+    const hasSyncedTarget = validUpdates.some((u) => !String(u.tx.id).startsWith('temp-'));
+    if (hasSyncedTarget && typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('Reconnect to update synced split entries.');
+    }
+
+    for (const u of validUpdates) {
+      if (String(u.tx.id).startsWith('temp-')) {
+        assertEditableDraft(u.tx.id);
+      }
+    }
+
+    const tempUpdates = new Map();
+    const appliedById = new Map();
+
+    try {
+      for (const u of validUpdates) {
+        if (String(u.tx.id).startsWith('temp-')) {
+          tempUpdates.set(u.tx.id, u.nextMyShare);
+          appliedById.set(u.tx.id, u.nextMyShare);
+        } else {
+          const { error } = await supabase
+            .from('transactions')
+            .update({ my_share: u.nextMyShare })
+            .eq('id', u.tx.id)
+            .select('id')
+            .single();
+          if (error) throw error;
+          appliedById.set(u.tx.id, u.nextMyShare);
+        }
+      }
+
+      if (tempUpdates.size > 0) {
+        mutateOfflineQueue((items) =>
+          items.map((item) =>
+            tempUpdates.has(item.tempId)
+              ? { ...item, payload: { ...item.payload, my_share: tempUpdates.get(item.tempId) } }
+              : item
+          )
+        );
+      }
+    } finally {
+      if (appliedById.size > 0) {
+        dataVersionRef.current++;
+        setTransactions((prev) =>
+          prev.map((tx) => (appliedById.has(tx.id) ? { ...tx, my_share: appliedById.get(tx.id) } : tx))
+        );
+        setEditingTransaction((prev) =>
+          prev && appliedById.has(prev.id) ? { ...prev, my_share: appliedById.get(prev.id) } : prev
+        );
+      }
+    }
+
+    return validUpdates.filter((u) => appliedById.has(u.tx.id));
+  };
+
+  const clearSplitExpenses = async (targetEntries, { label = '', currencyCode = null } = {}) => {
+    const computed = targetEntries
+      .map(({ tx, settledAmount = 0, currency = homeCurrency }) => {
+        const res = computeClearedMyShare(tx, settledAmount, currency);
+        return {
+          tx,
+          prevMyShare: tx.my_share,
+          currency: normalizeCurrencyCode(currency, homeCurrency),
+          ...res
+        };
+      })
+      .filter((item) => item.absorbedAmount > 0 || item.nextMyShare !== Number(item.tx.my_share));
+
+    if (computed.length === 0) {
+      playError();
+      showToast('Nothing pending to clear.');
+      return false;
+    }
+
+    const applied = await updateSplitShares(computed);
+    if (applied.length === 0) return false;
+
+    const primaryCurr = currencyCode
+      ? normalizeCurrencyCode(currencyCode, homeCurrency)
+      : computed[0].currency;
+    const sameCurrencyTotal = computed.every((item) => item.currency === primaryCurr);
+    const totalAbsorbed = roundForCurrency(
+      computed.reduce((sum, item) => sum + (item.currency === primaryCurr ? item.absorbedAmount : 0), 0),
+      primaryCurr
+    );
+
+    playSuccess('save');
+    const banner =
+      computed.length === 1
+        ? computed[0].settled > 0
+          ? `✓ Cleared · Mine ${formatCurrencyAmount(computed[0].nextMyShare, computed[0].currency)}`
+          : `✓ Cleared · Added ${formatCurrencyAmount(computed[0].absorbedAmount, computed[0].currency)} to your spend`
+        : sameCurrencyTotal
+        ? `✓ Cleared ${label || 'splits'} · Mine +${formatCurrencyAmount(totalAbsorbed, primaryCurr, { signed: false })}`
+        : `✓ Cleared ${label || 'splits'}`;
+
+    let undone = false;
+    showToast(banner, () => {
+      if (undone) return;
+      undone = true;
+      setToast(null);
+      runMutation(async () => {
+        await updateSplitShares(
+          applied.map((item) => ({
+            tx: { ...item.tx, my_share: item.nextMyShare },
+            nextMyShare: item.prevMyShare
+          }))
+        );
+        playUndo();
+        showToast('Split clear undone');
+        return true;
+      });
+    });
+
+    return true;
+  };
+
+  const clearSingleSplit = async (parentTx) => {
+    const splitInfo = splitSummary.splitInfoById.get(parentTx.id);
+    if (!splitInfo || splitInfo.pendingOwed <= 0) {
+      playError();
+      showToast('Split is already settled.');
+      return false;
+    }
+    return clearSplitExpenses([
+      { tx: parentTx, settledAmount: splitInfo.settledAmount, currency: splitInfo.currency }
+    ]);
+  };
+
+  const clearPersonSplits = async (personBalance, targetCurrency = null) => {
+    const currencies = targetCurrency
+      ? [normalizeCurrencyCode(targetCurrency, homeCurrency)]
+      : (personBalance?.pendingByCurrency || []).map((c) => c.currency);
+    const scopedIds = new Set();
+    currencies.forEach((code) => {
+      (personBalance?.pendingTxIdsByCurrency?.[code] || []).forEach((id) => scopedIds.add(id));
+    });
+    if (scopedIds.size === 0) {
+      (personBalance?.pendingTxIds || []).forEach((id) => scopedIds.add(id));
+    }
+
+    const entries = transactions
+      .filter((tx) => scopedIds.has(tx.id))
+      .map((tx) => {
+        const info = splitSummary.splitInfoById.get(tx.id);
+        if (!info || info.pendingOwed <= 0) return null;
+        return { tx, settledAmount: info.settledAmount, currency: info.currency };
+      })
+      .filter(Boolean);
+
+    if (entries.length === 0) {
+      playError();
+      showToast('Nothing pending to clear.');
+      return false;
+    }
+
+    return clearSplitExpenses(entries, {
+      label: personBalance?.name || '',
+      currencyCode: currencies[0] || personBalance?.currency || homeCurrency
+    });
+  };
+
   const recordSettlement = async (parentTx, draft) => {
     const splitInfo = splitSummary.splitInfoById.get(parentTx.id);
     const pendingOwed = splitInfo?.pendingOwed || 0;
@@ -1752,6 +1920,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       splitCurrency
     );
     const settleAmount = roundForCurrency(parseFloat(draft.amount), splitCurrency);
+    const clearRemaining = Boolean(draft.clearRemaining);
 
     if (!settleAmount || settleAmount <= 0) {
       playError();
@@ -1772,6 +1941,31 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       playError();
       showToast(`Select a ${splitCurrency} account for payback.`);
       return false;
+    }
+
+    const clearedPreview = clearRemaining
+      ? computeClearedMyShare(parentTx, (splitInfo?.settledAmount || 0) + settleAmount, splitCurrency)
+      : null;
+    const shouldUpdateShare = Boolean(clearRemaining && clearedPreview && clearedPreview.absorbedAmount > 0);
+
+    if (shouldUpdateShare) {
+      if (String(parentTx.id).startsWith('temp-')) {
+        playError();
+        showToast('Wait for pending split entry to finish syncing.');
+        return false;
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        playError();
+        showToast('Reconnect to settle & clear, or save partial payback offline.');
+        return false;
+      }
+      const { error: shareErr } = await supabase
+        .from('transactions')
+        .update({ my_share: clearedPreview.nextMyShare })
+        .eq('id', parentTx.id)
+        .select('id')
+        .single();
+      if (shareErr) throw shareErr;
     }
 
     const id = newEntryId();
@@ -1795,16 +1989,33 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     try {
       mutateOfflineQueue((items) => [...items, { tempId, action: 'insert_tx', payload: insertPayload }]);
     } catch {
+      if (shouldUpdateShare) {
+        try {
+          await supabase.from('transactions').update({ my_share: parentTx.my_share }).eq('id', parentTx.id);
+        } catch {}
+      }
       showToast('Device storage is unavailable.');
       return false;
     }
 
     dataVersionRef.current++;
-    setTransactions((prev) => insertTransactionSorted(prev, { ...insertPayload, id: tempId, pendingSync: true }));
+    setTransactions((prev) => {
+      const updated = shouldUpdateShare
+        ? prev.map((tx) => (tx.id === parentTx.id ? { ...tx, my_share: clearedPreview.nextMyShare } : tx))
+        : prev;
+      return insertTransactionSorted(updated, { ...insertPayload, id: tempId, pendingSync: true });
+    });
+    if (shouldUpdateShare) {
+      setEditingTransaction((prev) =>
+        prev && prev.id === parentTx.id ? { ...prev, my_share: clearedPreview.nextMyShare } : prev
+      );
+    }
     setAccounts((prev) => applyChanges(prev, new Map(walletChanges(insertPayload))));
     playSuccess('income');
     showToast(
-      navigator.onLine
+      shouldUpdateShare
+        ? `✓ +${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} · Cleared (Mine ${formatCurrencyAmount(clearedPreview.nextMyShare, splitCurrency)})`
+        : navigator.onLine
         ? `+${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} settled`
         : `+${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} settled offline`
     );
@@ -1819,7 +2030,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     return true;
   };
 
-  const settlePersonSplits = async (personBalance, targetWalletId) => {
+  const settlePersonSplits = async (personBalance, targetWalletId, options = {}) => {
+    const { amount: rawAmount = null, date = null, clearRemaining = false } = options || {};
     const walletId = targetWalletId || accounts[0]?.id;
     if (!walletId) {
       playError();
@@ -1846,14 +2058,70 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       return false;
     }
 
-    const createdAtBase = buildIsoTimestampForDate(getTodayDateString());
-    const entries = settleableParents
-      .map((parentTx, idx) => {
-        const pendingAmt = splitSummary.splitInfoById.get(parentTx.id)?.pendingOwed || 0;
-        if (pendingAmt <= 0) return null;
+    const pendingWithInfo = settleableParents
+      .map((tx) => {
+        const info = splitSummary.splitInfoById.get(tx.id);
+        if (!info || info.pendingOwed <= 0) return null;
+        return { tx, pendingOwed: info.pendingOwed, settledAmount: info.settledAmount };
+      })
+      .filter(Boolean);
+
+    const totalPendingInCurr = roundForCurrency(
+      pendingWithInfo.reduce((sum, item) => sum + item.pendingOwed, 0),
+      targetWalletCurr
+    );
+    if (totalPendingInCurr <= 0) {
+      playError();
+      showToast('Nothing pending to settle.');
+      return false;
+    }
+
+    const parsedRequested = rawAmount !== null && rawAmount !== undefined && String(rawAmount).trim() !== ''
+      ? roundForCurrency(parseFloat(rawAmount), targetWalletCurr)
+      : totalPendingInCurr;
+
+    if (clearRemaining && parsedRequested === 0) {
+      return clearPersonSplits(personBalance, targetWalletCurr);
+    }
+
+    if (!parsedRequested || parsedRequested <= 0) {
+      playError();
+      showToast('Enter a payback amount greater than 0.');
+      return false;
+    }
+    if (parsedRequested > totalPendingInCurr) {
+      playError();
+      showToast(`Payback cannot exceed ${formatCurrencyAmount(totalPendingInCurr, targetWalletCurr)} pending.`);
+      return false;
+    }
+
+    const allocationPlan = allocatePersonSettlement(pendingWithInfo, parsedRequested, targetWalletCurr);
+    const shareUpdates = clearRemaining
+      ? allocationPlan.allocations
+          .filter((item) => item.absorbedIfCleared > 0)
+          .map((item) => ({ tx: item.tx, nextMyShare: item.nextMyShareIfCleared, absorbed: item.absorbedIfCleared }))
+      : [];
+
+    if (shareUpdates.length > 0) {
+      if (pendingParents.some((tx) => String(tx.id).startsWith('temp-'))) {
+        playError();
+        showToast('Wait for pending split entry to finish syncing.');
+        return false;
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        playError();
+        showToast('Reconnect to settle & clear, or save partial payback offline.');
+        return false;
+      }
+    }
+
+    const createdAtBase = buildIsoTimestampForDate(date || getTodayDateString());
+    const entries = allocationPlan.allocations
+      .filter((item) => item.paybackAmount > 0)
+      .map((item, idx) => {
         const id = newEntryId();
         const tempId = `temp-${id}`;
-        const { cleanNote: pNote } = parseNoteTags(parentTx.note);
+        const { cleanNote: pNote } = parseNoteTags(item.tx.note);
         const timestampMs = Date.parse(createdAtBase) + idx;
         return {
           tempId,
@@ -1864,53 +2132,96 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             to_wallet_id: null,
             category_id: null,
             type: 'income',
-            amount: pendingAmt,
+            amount: item.paybackAmount,
             note: pNote ? `Payback · ${personBalance.name} · ${pNote}` : `Payback · ${personBalance.name}`,
             source: 'app',
-            split_parent_id: parentTx.id,
+            split_parent_id: item.tx.id,
             created_at: Number.isFinite(timestampMs) ? new Date(timestampMs).toISOString() : createdAtBase
           }
         };
-      })
-      .filter(Boolean);
+      });
 
-    if (entries.length === 0) return false;
+    if (entries.length === 0 && shareUpdates.length === 0) return false;
 
-    try {
-      mutateOfflineQueue((items) => [
-        ...items,
-        ...entries.map((entry) => ({ tempId: entry.tempId, action: 'insert_tx', payload: entry.payload }))
-      ]);
-    } catch {
-      showToast('Device storage is unavailable.');
-      return false;
+    const appliedShareUpdates = new Map();
+    if (shareUpdates.length > 0) {
+      try {
+        for (const u of shareUpdates) {
+          const { error: shareErr } = await supabase
+            .from('transactions')
+            .update({ my_share: u.nextMyShare })
+            .eq('id', u.tx.id)
+            .select('id')
+            .single();
+          if (shareErr) throw shareErr;
+          appliedShareUpdates.set(u.tx.id, u.nextMyShare);
+        }
+      } catch (err) {
+        if (appliedShareUpdates.size > 0) {
+          dataVersionRef.current++;
+          setTransactions((prev) =>
+            prev.map((tx) => (appliedShareUpdates.has(tx.id) ? { ...tx, my_share: appliedShareUpdates.get(tx.id) } : tx))
+          );
+        }
+        throw err;
+      }
+    }
+
+    if (entries.length > 0) {
+      try {
+        mutateOfflineQueue((items) => [
+          ...items,
+          ...entries.map((entry) => ({ tempId: entry.tempId, action: 'insert_tx', payload: entry.payload }))
+        ]);
+      } catch {
+        if (appliedShareUpdates.size > 0) {
+          dataVersionRef.current++;
+          setTransactions((prev) =>
+            prev.map((tx) => (appliedShareUpdates.has(tx.id) ? { ...tx, my_share: appliedShareUpdates.get(tx.id) } : tx))
+          );
+        }
+        showToast('Device storage is unavailable.');
+        return false;
+      }
     }
 
     const totalSettled = roundForCurrency(
       entries.reduce((sum, entry) => sum + entry.payload.amount, 0),
       targetWalletCurr
     );
+    const totalAbsorbed = roundForCurrency(
+      shareUpdates.reduce((sum, item) => sum + item.absorbed, 0),
+      targetWalletCurr
+    );
     dataVersionRef.current++;
     setTransactions((prev) => {
-      let next = prev;
+      let next = appliedShareUpdates.size > 0
+        ? prev.map((tx) => (appliedShareUpdates.has(tx.id) ? { ...tx, my_share: appliedShareUpdates.get(tx.id) } : tx))
+        : prev;
       for (const entry of entries) {
         next = insertTransactionSorted(next, { ...entry.payload, id: entry.tempId, pendingSync: true });
       }
       return next;
     });
-    setAccounts((prev) => applyChanges(prev, new Map([[walletId, totalSettled]])));
+    if (totalSettled > 0) {
+      setAccounts((prev) => applyChanges(prev, new Map([[walletId, totalSettled]])));
+    }
     playSuccess('income');
     showToast(
-      navigator.onLine
+      appliedShareUpdates.size > 0
+        ? `✓ +${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} · Cleared ${personBalance.name} (Mine +${formatCurrencyAmount(totalAbsorbed, targetWalletCurr, { signed: false })})`
+        : navigator.onLine
         ? `+${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} settled from ${personBalance.name}`
         : `+${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} settled offline`
     );
 
-    try {
-      await flushOfflineQueue();
-    } catch {
-      if (entries.some((entry) => queueRef.current.some((q) => q.tempId === entry.tempId))) {
-        showToast('Saved locally. Tap Pending to retry synchronization.');
+    if (entries.length > 0) {
+      try {
+        await flushOfflineQueue();
+      } catch {
+        if (entries.some((entry) => queueRef.current.some((q) => q.tempId === entry.tempId))) {
+          showToast('Saved locally. Tap Pending to retry synchronization.');
+        }
       }
     }
     return true;
@@ -2996,7 +3307,12 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                 setActivitySplitOnly={(next) => { setActivityLimit(ACTIVITY_PAGE_STEP); setActivitySplitOnly(next); }}
                 activityPersonFilter={activityPersonFilter}
                 setActivityPersonFilter={(next) => { setActivityLimit(ACTIVITY_PAGE_STEP); setActivityPersonFilter(next); }}
-                onSettlePersonSplits={(person, walletId) => runMutation(() => settlePersonSplits(person, walletId))}
+                onSettlePersonSplits={(person, walletId, opts) =>
+                  runMutation(() => settlePersonSplits(person, walletId, opts))
+                }
+                onClearPersonSplits={(person, currency) =>
+                  runMutation(() => clearPersonSplits(person, currency))
+                }
                 splitSummary={splitSummary}
                 matchingSummary={matchingSummary}
                 groupedTransactions={groupedTransactions}
@@ -3216,6 +3532,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             busy={isMutating}
             onSave={(original, fields) => runMutation(() => saveEditedTransaction(original, fields))}
             onRecordSettlement={(parentTx, draft) => runMutation(() => recordSettlement(parentTx, draft))}
+            onClearSplit={(parentTx) => runMutation(() => clearSingleSplit(parentTx))}
             onSelectTransaction={(nextTx) => {
               playModalOpen();
               setPendingDeleteId(null);

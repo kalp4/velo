@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  allocatePersonSettlement,
   computeAnalytics,
+  computeClearedMyShare,
   computeSplitShareFromPreset,
   computeSplitSummary,
   formatNoteWithSplitTag,
@@ -312,4 +314,158 @@ test('computeSplitSummary keeps pending split totals isolated by source wallet c
   assert.deepEqual(alexUsd?.pendingTxIds, ['tx-usd']);
   assert.equal(summary.pendingByCurrency.find((c) => c.currency === 'INR')?.amount, 500);
   assert.equal(summary.pendingByCurrency.find((c) => c.currency === 'USD')?.amount, 40);
+});
+
+test('computeClearedMyShare absorbs remaining due into my_share and updates summary & Insights accurately', () => {
+  const nowIso = new Date().toISOString();
+
+  // Example B: Total 127 divided by 2 (63.50 each), friend paid 60, user clears remaining 3.50 -> I paid 67
+  const splitShare = computeSplitShareFromPreset(127, { enabled: true, mode: 'fraction', divisor: 2 }, 'INR');
+  assert.deepEqual(splitShare, { isSplit: true, myShare: 63.5, owed: 63.5, invalid: false });
+
+  const lunchTx = {
+    id: 'tx-lunch-127',
+    type: 'expense',
+    wallet_id: 'w-upi',
+    category_id: 'cat-food',
+    amount: 127,
+    my_share: splitShare.myShare,
+    note: 'Lunch [with:Rahul]',
+    created_at: nowIso
+  };
+  const payback60 = {
+    id: 'tx-pay-60',
+    type: 'income',
+    wallet_id: 'w-upi',
+    amount: 60,
+    split_parent_id: 'tx-lunch-127',
+    note: 'Payback · Rahul · Lunch',
+    created_at: nowIso
+  };
+
+  const beforeClear = computeSplitSummary([lunchTx, payback60], mockWallets, 'INR');
+  assert.equal(beforeClear.splitInfoById.get('tx-lunch-127')?.pendingOwed, 3.5);
+  assert.equal(beforeClear.splitInfoById.get('tx-lunch-127')?.isSettled, false);
+
+  const clearedLunch = computeClearedMyShare(lunchTx, 60, 'INR');
+  assert.deepEqual(clearedLunch, {
+    total: 127,
+    settled: 60,
+    prevMyShare: 63.5,
+    nextMyShare: 67,
+    absorbedAmount: 3.5
+  });
+
+  const updatedLunchTx = { ...lunchTx, my_share: clearedLunch.nextMyShare };
+  const afterClear = computeSplitSummary([updatedLunchTx, payback60], mockWallets, 'INR');
+  assert.equal(afterClear.totalPendingOwed, 0);
+  assert.equal(afterClear.pendingSplitCount, 0);
+  assert.equal(afterClear.splitInfoById.get('tx-lunch-127')?.pendingOwed, 0);
+  assert.equal(afterClear.splitInfoById.get('tx-lunch-127')?.isSettled, true);
+  assert.equal(afterClear.splitInfoById.get('tx-lunch-127')?.myShare, 67);
+  assert.equal(afterClear.personBalances.find((p) => p.key === 'rahul')?.pendingOwed, 0);
+
+  const analytics = computeAnalytics({
+    transactions: [updatedLunchTx, payback60],
+    categories: mockCategories,
+    wallets: mockWallets,
+    analyticsRange: 'month',
+    resolveTxCategory
+  });
+  assert.equal(analytics.totalExpense, 67);
+  assert.equal(analytics.grossOutflow, 127);
+  assert.equal(analytics.totalSettledInPeriod, 60);
+  assert.equal(analytics.owedCreatedInPeriod, 60);
+
+  // Example A: Person due 123 (all owed or split), paid 120, remaining 3 absorbed by payer
+  const allOwed123 = {
+    id: 'tx-123',
+    type: 'expense',
+    wallet_id: 'w-upi',
+    amount: 123,
+    my_share: 0,
+    created_at: nowIso
+  };
+  const cleared123 = computeClearedMyShare(allOwed123, 120, 'INR');
+  assert.equal(cleared123.nextMyShare, 3);
+  assert.equal(cleared123.absorbedAmount, 3);
+
+  // Zero-settled full absorption (total 127, 0 paid back -> my_share becomes 127)
+  const fullAbsorb = computeClearedMyShare(lunchTx, 0, 'INR');
+  assert.equal(fullAbsorb.nextMyShare, 127);
+  assert.equal(fullAbsorb.absorbedAmount, 63.5);
+  assert.equal(isSplitExpense({ ...lunchTx, my_share: fullAbsorb.nextMyShare }), false);
+  assert.equal(getPersonalExpenseAmount({ ...lunchTx, my_share: fullAbsorb.nextMyShare }), 127);
+});
+
+test('allocatePersonSettlement allocates partial paybacks FIFO and computes cleared shares cleanly across currencies', () => {
+  const olderTx = {
+    id: 'tx-old',
+    type: 'expense',
+    wallet_id: 'w-upi',
+    amount: 200,
+    my_share: 100,
+    created_at: '2026-12-01T10:00:00Z'
+  };
+  const newerTx = {
+    id: 'tx-new',
+    type: 'expense',
+    wallet_id: 'w-upi',
+    amount: 46,
+    my_share: 23,
+    created_at: '2026-12-02T10:00:00Z'
+  };
+
+  // Total pending = 100 + 23 = 123; person pays 120 and user clears remaining 3
+  const plan = allocatePersonSettlement(
+    [
+      { tx: newerTx, pendingOwed: 23, settledAmount: 0 },
+      { tx: olderTx, pendingOwed: 100, settledAmount: 0 }
+    ],
+    120,
+    'INR'
+  );
+
+  assert.equal(plan.totalRequested, 120);
+  assert.equal(plan.totalApplied, 120);
+  assert.equal(plan.totalRemaining, 3);
+  assert.equal(plan.allocations[0].tx.id, 'tx-old');
+  assert.equal(plan.allocations[0].paybackAmount, 100);
+  assert.equal(plan.allocations[0].remainingOwed, 0);
+  assert.equal(plan.allocations[0].absorbedIfCleared, 0);
+
+  assert.equal(plan.allocations[1].tx.id, 'tx-new');
+  assert.equal(plan.allocations[1].paybackAmount, 20);
+  assert.equal(plan.allocations[1].remainingOwed, 3);
+  assert.equal(plan.allocations[1].nextMyShareIfCleared, 26);
+  assert.equal(plan.allocations[1].absorbedIfCleared, 3);
+
+  // 3-decimal KWD and 0-decimal JPY precision
+  const kwdPlan = allocatePersonSettlement(
+    [
+      {
+        tx: { id: 'tx-kwd', type: 'expense', amount: 10.555, my_share: 5.278, created_at: '2026-12-01T10:00:00Z' },
+        pendingOwed: 5.277,
+        settledAmount: 0
+      }
+    ],
+    5,
+    'KWD'
+  );
+  assert.equal(kwdPlan.allocations[0].nextMyShareIfCleared, 5.555);
+  assert.equal(kwdPlan.allocations[0].absorbedIfCleared, 0.277);
+
+  const jpyPlan = allocatePersonSettlement(
+    [
+      {
+        tx: { id: 'tx-jpy', type: 'expense', amount: 1001, my_share: 501, created_at: '2026-12-01T10:00:00Z' },
+        pendingOwed: 500,
+        settledAmount: 0
+      }
+    ],
+    490,
+    'JPY'
+  );
+  assert.equal(jpyPlan.allocations[0].nextMyShareIfCleared, 511);
+  assert.equal(jpyPlan.allocations[0].absorbedIfCleared, 10);
 });

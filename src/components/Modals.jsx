@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ACCOUNT_COLORS, ACCOUNT_TYPES, CHART_COLORS, getContrastInkColor } from '../constants';
 import {
   convertCurrencyAmount,
@@ -9,6 +9,7 @@ import {
   roundForCurrency
 } from '../currencies';
 import {
+  computeClearedMyShare,
   computeSplitShareFromPreset,
   findMatchingCategoryObj,
   formatDayGroupLabel,
@@ -343,6 +344,7 @@ export function TransactionModal({
   busy,
   onSave,
   onRecordSettlement,
+  onClearSplit,
   onSelectTransaction,
   onDelete,
   onClose
@@ -391,6 +393,10 @@ export function TransactionModal({
     existingSplitInfo?.pendingOwed > 0 ? String(existingSplitInfo.pendingOwed) : ''
   );
   const [settleDate, setSettleDate] = useState(() => formatLocalDateInput(null));
+
+  useEffect(() => {
+    setSplitState(deriveInitialSplitState(transaction));
+  }, [transaction.id, transaction.my_share, transaction.amount, transaction.note]);
 
   const sourceWallet = wallets.find((w) => w.id === walletId) || null;
   const destWallet = wallets.find((w) => w.id === toWalletId) || null;
@@ -485,14 +491,21 @@ export function TransactionModal({
     });
   };
 
-  const handleConfirmSettle = async () => {
+  const handleConfirmSettle = async (clearRemaining = false) => {
     if (!onRecordSettlement) return;
     const saved = await onRecordSettlement(transaction, {
       amount: settleAmount,
       walletId: settleWalletId,
-      date: settleDate
+      date: settleDate,
+      clearRemaining
     });
     if (saved) setShowSettleBox(false);
+  };
+
+  const handleClearSplit = async () => {
+    if (!onClearSplit) return;
+    const cleared = await onClearSplit(transaction);
+    if (cleared) setShowSettleBox(false);
   };
 
   const settleWallet = wallets.find((w) => w.id === settleWalletId) || sourceWallet;
@@ -502,6 +515,17 @@ export function TransactionModal({
   );
   const settleWalletChoices = matchingSettleWallets.length > 0 ? matchingSettleWallets : wallets;
   const showWalletCurrencies = new Set(wallets.map((w) => normalizeCurrencyCode(w.currency || homeCurrency, 'INR'))).size > 1;
+  const pendingSplitOwed = existingSplitInfo?.pendingOwed || 0;
+  const clearedDirectPreview =
+    pendingSplitOwed > 0
+      ? computeClearedMyShare(transaction, existingSettledAmount, sourceCurrency)
+      : null;
+  const parsedSettleAmt = roundForCurrency(parseFloat(settleAmount) || 0, sourceCurrency);
+  const remainingAfterSettle = roundForCurrency(Math.max(0, pendingSplitOwed - parsedSettleAmt), sourceCurrency);
+  const isPartialSettle = parsedSettleAmt > 0 && parsedSettleAmt < pendingSplitOwed && remainingAfterSettle > 0;
+  const clearedAfterSettle = isPartialSettle
+    ? computeClearedMyShare(transaction, existingSettledAmount + parsedSettleAmt, sourceCurrency)
+    : null;
 
   return (
     <BottomSheet
@@ -801,23 +825,55 @@ export function TransactionModal({
 
               {existingSplitInfo.pendingOwed > 0 &&
                 (isPendingSync ? (
-                  <p className={`text-[11px] font-medium ${theme.textMuted}`}>
-                    Syncing entry before recording paybacks…
-                  </p>
+                  <div className="space-y-1.5">
+                    <p className={`text-[11px] font-medium ${theme.textMuted}`}>
+                      Syncing entry before recording paybacks…
+                    </p>
+                    {onClearSplit && (typeof navigator === 'undefined' || !navigator.onLine) && (
+                      <button
+                        type="button"
+                        onClick={handleClearSplit}
+                        className={`w-full py-2 px-3 rounded-full text-xs font-display font-bold border tactile-press ${theme.pillIdle}`}
+                      >
+                        ✓ Clear {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)} (My Share)
+                      </button>
+                    )}
+                  </div>
                 ) : !showSettleBox ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playQuickChip();
-                      setSettleAmount(String(existingSplitInfo.pendingOwed));
-                      setSettleWalletId(transaction.wallet_id || settleWalletChoices[0]?.id || wallets[0]?.id || '');
-                      setSettleDate(formatLocalDateInput(null));
-                      setShowSettleBox(true);
-                    }}
-                    className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
-                  >
-                    🤝 Settle {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)}
-                  </button>
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playQuickChip();
+                          setSettleAmount(String(existingSplitInfo.pendingOwed));
+                          setSettleWalletId(transaction.wallet_id || settleWalletChoices[0]?.id || wallets[0]?.id || '');
+                          setSettleDate(formatLocalDateInput(null));
+                          setShowSettleBox(true);
+                        }}
+                        className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate tactile-press ${theme.primaryBtnIncome}`}
+                      >
+                        🤝 Settle {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!onClearSplit}
+                        onClick={handleClearSplit}
+                        className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate border tactile-press ${theme.pillIdle}`}
+                      >
+                        ✓ Clear {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)}
+                      </button>
+                    </div>
+                    {clearedDirectPreview && (
+                      <p className={`text-[10.5px] font-medium text-center leading-snug ${theme.textMuted}`}>
+                        Clear marks settled &amp; adds{' '}
+                        <span className={`font-display font-bold tabular-nums ${theme.textSecondary}`}>
+                          {formatCurrencyAmount(clearedDirectPreview.absorbedAmount, sourceCurrency)}
+                        </span>{' '}
+                        to your share ({formatCurrencyAmount(clearedDirectPreview.nextMyShare, sourceCurrency)} total).
+                      </p>
+                    )}
+                  </div>
                 ) : (
                   <div className={`p-2.5 rounded-2xl space-y-2 ${theme.card}`}>
                     <div className="flex items-center justify-between">
@@ -863,7 +919,7 @@ export function TransactionModal({
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
-                            handleConfirmSettle();
+                            handleConfirmSettle(false);
                           }
                         }}
                         className={`w-full rounded-2xl px-3 py-2 text-[16px] leading-snug font-display font-bold tabular-nums focus:outline-none ${theme.input}`}
@@ -877,20 +933,50 @@ export function TransactionModal({
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
-                            handleConfirmSettle();
+                            handleConfirmSettle(false);
                           }
                         }}
                         className={`w-full rounded-2xl px-3 py-2 text-[16px] leading-snug font-semibold focus:outline-none ${theme.input}`}
                       />
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleConfirmSettle}
-                      className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
-                    >
-                      Confirm +{formatCurrencyAmount(roundForCurrency(parseFloat(settleAmount) || 0, settleCurrency), settleCurrency, { signed: false })}
-                    </button>
+                    {isPartialSettle && clearedAfterSettle ? (
+                      <div className="space-y-1.5">
+                        <p className={`text-[10.5px] font-medium text-center leading-snug ${theme.textMuted}`}>
+                          <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
+                            {formatCurrencyAmount(remainingAfterSettle, sourceCurrency)}
+                          </span>{' '}
+                          left · Clear makes your share{' '}
+                          <span className={`font-display font-bold tabular-nums ${theme.textPrimary}`}>
+                            {formatCurrencyAmount(clearedAfterSettle.nextMyShare, sourceCurrency)}
+                          </span>
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmSettle(false)}
+                            className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate border tactile-press ${theme.pillIdle}`}
+                          >
+                            Partial +{formatCurrencyAmount(parsedSettleAmt, settleCurrency, { signed: false })}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmSettle(true)}
+                            className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate tactile-press ${theme.primaryBtnIncome}`}
+                          >
+                            ✓ +{formatCurrencyAmount(parsedSettleAmt, settleCurrency, { signed: false })} &amp; Clear
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleConfirmSettle(false)}
+                        className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
+                      >
+                        Confirm +{formatCurrencyAmount(parsedSettleAmt, settleCurrency, { signed: false })}
+                      </button>
+                    )}
                   </div>
                 ))}
             </div>

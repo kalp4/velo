@@ -94,6 +94,70 @@ export function computeSplitShareFromPreset(amount, splitState, currencyCode = n
   };
 }
 
+export function computeClearedMyShare(tx, totalSettledAmount = 0, currencyCode = 'INR') {
+  const code = normalizeCurrencyCode(currencyCode || tx?.currency, 'INR');
+  const decimals = getCurrencyMeta(code).decimals;
+  const total = roundMoney(Math.max(0, Number(tx?.amount) || 0), decimals);
+  const settled = roundMoney(Math.min(total, Math.max(0, Number(totalSettledAmount) || 0)), decimals);
+  const prevMyShare = getPersonalExpenseAmount(tx, decimals);
+  const nextMyShare = roundMoney(Math.max(0, total - settled), decimals);
+  const absorbedAmount = roundMoney(Math.max(0, nextMyShare - prevMyShare), decimals);
+  return {
+    total,
+    settled,
+    prevMyShare,
+    nextMyShare,
+    absorbedAmount
+  };
+}
+
+export function allocatePersonSettlement(pendingSplits = [], totalPayback = 0, currencyCode = 'INR') {
+  const code = normalizeCurrencyCode(currencyCode, 'INR');
+  const decimals = getCurrencyMeta(code).decimals;
+  const requested = roundMoney(Math.max(0, Number(totalPayback) || 0), decimals);
+
+  const ordered = [...pendingSplits]
+    .filter((item) => item?.tx && (Number(item.pendingOwed) || 0) > 0)
+    .sort((a, b) => {
+      const tsA = Date.parse(a.tx.created_at || '') || 0;
+      const tsB = Date.parse(b.tx.created_at || '') || 0;
+      return tsA - tsB;
+    });
+
+  let remainingToApply = requested;
+  let totalApplied = 0;
+  let totalRemaining = 0;
+
+  const allocations = ordered.map((item) => {
+    const pendingOwed = roundMoney(Math.max(0, Number(item.pendingOwed) || 0), decimals);
+    const settledBefore = roundMoney(Math.max(0, Number(item.settledAmount) || 0), decimals);
+    const paybackAmount = roundMoney(Math.min(remainingToApply, pendingOwed), decimals);
+    remainingToApply = roundMoney(Math.max(0, remainingToApply - paybackAmount), decimals);
+    totalApplied = roundMoney(totalApplied + paybackAmount, decimals);
+
+    const remainingOwed = roundMoney(Math.max(0, pendingOwed - paybackAmount), decimals);
+    totalRemaining = roundMoney(totalRemaining + remainingOwed, decimals);
+
+    const cleared = computeClearedMyShare(item.tx, roundMoney(settledBefore + paybackAmount, decimals), code);
+    return {
+      tx: item.tx,
+      pendingOwed,
+      settledBefore,
+      paybackAmount,
+      remainingOwed,
+      nextMyShareIfCleared: cleared.nextMyShare,
+      absorbedIfCleared: cleared.absorbedAmount
+    };
+  });
+
+  return {
+    totalRequested: requested,
+    totalApplied,
+    totalRemaining,
+    allocations
+  };
+}
+
 export function computeSplitSummary(transactions = [], wallets = [], homeCurrency = 'INR') {
   const baseCurrency = normalizeCurrencyCode(homeCurrency, 'INR');
   const walletCurrencyById = new Map(

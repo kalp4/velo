@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ACCOUNT_COLORS, getContrastInkColor } from '../constants';
-import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode } from '../currencies';
+import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode, roundForCurrency } from '../currencies';
 import { formatTimeOnly, getCategoryAccentColor, getTransferReceiveAmount, isSettlementTx } from '../analytics';
 import { playQuickChip } from '../sounds';
 import { EmptyState, SegmentedControl, SelectionChip } from './Controls';
@@ -31,6 +31,7 @@ export function AccountsTab({
   activityPersonFilter = 'all',
   setActivityPersonFilter = null,
   onSettlePersonSplits = null,
+  onClearPersonSplits = null,
   splitSummary,
   matchingSummary = null,
   groupedTransactions,
@@ -69,7 +70,10 @@ export function AccountsTab({
   };
 
   const [settlingPersonKey, setSettlingPersonKey] = useState(null);
+  const [clearingPersonKey, setClearingPersonKey] = useState(null);
   const [settleWalletId, setSettleWalletId] = useState(() => accounts[0]?.id || '');
+  const [settleAmountInput, setSettleAmountInput] = useState('');
+  const [clearCurrencyOverride, setClearCurrencyOverride] = useState('');
 
   const personBalances = splitSummary?.personBalances || [];
   const selectedPerson =
@@ -94,6 +98,29 @@ export function AccountsTab({
     : selectedPersonPrimaryCurrency;
   const effectiveSettlePending =
     selectedPerson?.pendingByCurrency?.find((c) => c.currency === effectiveSettleCurrency) || null;
+  const effectiveSettleMeta = getCurrencyMeta(effectiveSettleCurrency);
+  const effectiveSettleStep =
+    effectiveSettleMeta.decimals === 0 ? '1' : effectiveSettleMeta.decimals === 3 ? '0.001' : '0.01';
+  const effectiveSettlePendingAmt = effectiveSettlePending?.amount || 0;
+  const parsedPersonSettleAmt = roundForCurrency(
+    parseFloat(settleAmountInput) || 0,
+    effectiveSettleCurrency
+  );
+  const remainingPersonAfterSettle = roundForCurrency(
+    Math.max(0, effectiveSettlePendingAmt - parsedPersonSettleAmt),
+    effectiveSettleCurrency
+  );
+  const isPersonPartialSettle =
+    Boolean(effectiveSettlePending) &&
+    parsedPersonSettleAmt > 0 &&
+    parsedPersonSettleAmt < effectiveSettlePendingAmt &&
+    remainingPersonAfterSettle > 0;
+  const activeClearCurrency = selectedPersonPendingCurrencies.includes(clearCurrencyOverride)
+    ? clearCurrencyOverride
+    : selectedPersonPrimaryCurrency;
+  const activeClearEntry =
+    selectedPerson?.pendingByCurrency?.find((c) => c.currency === activeClearCurrency) ||
+    (selectedPerson ? { currency: activeClearCurrency, amount: selectedPerson.pendingOwed } : null);
 
   const renderSplitBanner = (visibilityClass) =>
     (splitSummary?.totalPendingOwed > 0 || activitySplitOnly || personBalances.length > 0) && (
@@ -149,6 +176,9 @@ export function AccountsTab({
                   onClick={() => {
                     playQuickChip();
                     setSettlingPersonKey(null);
+                    setClearingPersonKey(null);
+                    setClearCurrencyOverride('');
+                    setSettleAmountInput('');
                     setActivityPersonFilter(active ? 'all' : person.key);
                   }}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold flex items-center gap-1.5 shrink-0 tactile-press ${
@@ -179,7 +209,7 @@ export function AccountsTab({
           </div>
         )}
 
-        {selectedPerson && selectedPerson.pendingOwed > 0 && onSettlePersonSplits && (
+        {selectedPerson && selectedPerson.pendingOwed > 0 && (onSettlePersonSplits || onClearPersonSplits) && (
           <div className={`p-2.5 rounded-2xl space-y-2 ${theme.card}`}>
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="min-w-0">
@@ -196,62 +226,215 @@ export function AccountsTab({
                   ({selectedPerson.pendingCount})
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  playQuickChip();
-                  const defaultWallet = matchingSettleAccounts[0]?.id || accounts[0]?.id || '';
-                  if (!settleWalletId || !matchingSettleAccounts.some((w) => w.id === settleWalletId)) {
-                    setSettleWalletId(defaultWallet);
-                  }
-                  setSettlingPersonKey((prev) => (prev === selectedPerson.key ? null : selectedPerson.key));
-                }}
-                className={`px-3 py-1 rounded-full text-[11px] font-display font-bold shrink-0 tactile-press ${
-                  settlingPersonKey === selectedPerson.key ? theme.pillIdle : theme.primaryBtnIncome
-                }`}
-              >
-                {settlingPersonKey === selectedPerson.key ? 'Cancel' : '🤝 Settle All'}
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {onClearPersonSplits && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playQuickChip();
+                      setSettlingPersonKey(null);
+                      setClearCurrencyOverride(selectedPersonPrimaryCurrency);
+                      setClearingPersonKey((prev) => (prev === selectedPerson.key ? null : selectedPerson.key));
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold shrink-0 border tactile-press ${
+                      clearingPersonKey === selectedPerson.key ? theme.pillActive : theme.pillIdle
+                    }`}
+                  >
+                    {clearingPersonKey === selectedPerson.key ? 'Cancel' : '✓ Clear'}
+                  </button>
+                )}
+                {onSettlePersonSplits && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playQuickChip();
+                      setClearingPersonKey(null);
+                      const defaultWallet = matchingSettleAccounts[0]?.id || accounts[0]?.id || '';
+                      const resolvedWalletId =
+                        settleWalletId && matchingSettleAccounts.some((w) => w.id === settleWalletId)
+                          ? settleWalletId
+                          : defaultWallet;
+                      if (resolvedWalletId !== settleWalletId) {
+                        setSettleWalletId(resolvedWalletId);
+                      }
+                      const walletCurr = normalizeCurrencyCode(
+                        accounts.find((w) => w.id === resolvedWalletId)?.currency || selectedPersonPrimaryCurrency,
+                        baseHome
+                      );
+                      const pendingAmt =
+                        selectedPerson.pendingByCurrency?.find((c) => c.currency === walletCurr)?.amount ??
+                        selectedPerson.pendingOwed;
+                      setSettleAmountInput(String(pendingAmt || ''));
+                      setSettlingPersonKey((prev) => (prev === selectedPerson.key ? null : selectedPerson.key));
+                    }}
+                    className={`px-3 py-1 rounded-full text-[11px] font-display font-bold shrink-0 tactile-press ${
+                      settlingPersonKey === selectedPerson.key ? theme.pillIdle : theme.primaryBtnIncome
+                    }`}
+                  >
+                    {settlingPersonKey === selectedPerson.key ? 'Cancel' : '🤝 Settle'}
+                  </button>
+                )}
+              </div>
             </div>
+
+            {clearingPersonKey === selectedPerson.key && onClearPersonSplits && activeClearEntry && (
+              <div className="space-y-2 pt-1.5 border-t border-dashed border-current/15 animate-tab">
+                {selectedPersonPendingCurrencies.length > 1 && (
+                  <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1">
+                    {selectedPerson.pendingByCurrency.map((c) => (
+                      <SelectionChip
+                        key={c.currency}
+                        theme={theme}
+                        active={activeClearCurrency === c.currency}
+                        onClick={() => {
+                          playQuickChip();
+                          setClearCurrencyOverride(c.currency);
+                        }}
+                      >
+                        <span>{getCurrencyMeta(c.currency).flag}</span>
+                        <span>{c.currency}</span>
+                        <span className="tabular-nums opacity-80">
+                          {formatMoney(c.amount, c.currency, { signed: false })}
+                        </span>
+                      </SelectionChip>
+                    ))}
+                  </div>
+                )}
+                <p className={`text-[10.5px] font-medium text-center leading-snug ${theme.textMuted}`}>
+                  Marks {selectedPerson.name} clear &amp; adds{' '}
+                  <span className={`font-display font-bold tabular-nums ${theme.textPrimary}`}>
+                    {formatMoney(activeClearEntry.amount, activeClearCurrency, { signed: false })}
+                  </span>{' '}
+                  remaining to your share.
+                </p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await onClearPersonSplits(selectedPerson, activeClearCurrency);
+                    if (ok) setClearingPersonKey(null);
+                  }}
+                  className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
+                >
+                  ✓ Confirm Clear · Mine +{formatMoney(activeClearEntry.amount, activeClearCurrency, { signed: false })}
+                </button>
+              </div>
+            )}
 
             {settlingPersonKey === selectedPerson.key && accounts.length > 0 && (
               <div className="space-y-2 pt-1 border-t border-dashed border-current/15 animate-tab">
                 <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
-                  {matchingSettleAccounts.map((w, index) => (
-                    <SelectionChip
-                      key={w.id}
-                      theme={theme}
-                      active={(effectiveSettleWallet?.id || '') === w.id}
-                      accentColor={w.color || ACCOUNT_COLORS[index % ACCOUNT_COLORS.length]}
-                      onClick={() => {
-                        playQuickChip();
-                        setSettleWalletId(w.id);
-                      }}
-                    >
-                      <span>{w.icon}</span>
-                      <span>{w.name}</span>
-                      {hasMultipleCurrencies && (
-                        <span className="text-[10px] opacity-75">
-                          {normalizeCurrencyCode(w.currency || baseHome, baseHome)}
-                        </span>
-                      )}
-                    </SelectionChip>
-                  ))}
+                  {matchingSettleAccounts.map((w, index) => {
+                    const wCurr = normalizeCurrencyCode(w.currency || baseHome, baseHome);
+                    return (
+                      <SelectionChip
+                        key={w.id}
+                        theme={theme}
+                        active={(effectiveSettleWallet?.id || '') === w.id}
+                        accentColor={w.color || ACCOUNT_COLORS[index % ACCOUNT_COLORS.length]}
+                        onClick={() => {
+                          playQuickChip();
+                          setSettleWalletId(w.id);
+                          if (wCurr !== effectiveSettleCurrency) {
+                            const nextPending =
+                              selectedPerson.pendingByCurrency?.find((c) => c.currency === wCurr)?.amount ?? '';
+                            setSettleAmountInput(String(nextPending));
+                          }
+                        }}
+                      >
+                        <span>{w.icon}</span>
+                        <span>{w.name}</span>
+                        {hasMultipleCurrencies && (
+                          <span className="text-[10px] opacity-75">{wCurr}</span>
+                        )}
+                      </SelectionChip>
+                    );
+                  })}
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const targetWallet = effectiveSettleWallet?.id;
-                    if (!targetWallet) return;
-                    const ok = await onSettlePersonSplits(selectedPerson, targetWallet);
-                    if (ok) setSettlingPersonKey(null);
-                  }}
-                  className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
-                >
-                  {effectiveSettlePending
-                    ? `Confirm +${formatMoney(effectiveSettlePending.amount, effectiveSettleCurrency, { signed: false })}`
-                    : `Select a ${selectedPersonPrimaryCurrency} account`}
-                </button>
+
+                {effectiveSettlePending && (
+                  <div className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-2xl ${theme.input}`}>
+                    <span className={`text-[11px] font-display font-bold shrink-0 ${theme.textMuted}`}>
+                      Received ({effectiveSettleMeta.symbol})
+                    </span>
+                    <input
+                      type="number"
+                      step={effectiveSettleStep}
+                      min={effectiveSettleStep}
+                      max={effectiveSettlePendingAmt}
+                      aria-label={`Amount received from ${selectedPerson.name}`}
+                      value={settleAmountInput}
+                      onChange={(e) => setSettleAmountInput(e.target.value)}
+                      className="min-w-0 w-28 text-right bg-transparent text-[16px] md:text-xs font-display font-bold tabular-nums focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                {!effectiveSettlePending ? (
+                  <button
+                    type="button"
+                    disabled
+                    className={`w-full py-2 rounded-full text-xs font-display font-bold opacity-75 ${theme.pillIdle}`}
+                  >
+                    Select a {selectedPersonPrimaryCurrency} account
+                  </button>
+                ) : isPersonPartialSettle ? (
+                  <div className="space-y-1.5">
+                    <p className={`text-[10.5px] font-medium text-center leading-snug ${theme.textMuted}`}>
+                      <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
+                        {formatMoney(remainingPersonAfterSettle, effectiveSettleCurrency, { signed: false })}
+                      </span>{' '}
+                      left · Clear adds it to your share
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const targetWallet = effectiveSettleWallet?.id;
+                          if (!targetWallet) return;
+                          const ok = await onSettlePersonSplits(selectedPerson, targetWallet, {
+                            amount: settleAmountInput,
+                            clearRemaining: false
+                          });
+                          if (ok) setSettlingPersonKey(null);
+                        }}
+                        className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate border tactile-press ${theme.pillIdle}`}
+                      >
+                        Partial +{formatMoney(parsedPersonSettleAmt, effectiveSettleCurrency, { signed: false })}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const targetWallet = effectiveSettleWallet?.id;
+                          if (!targetWallet) return;
+                          const ok = await onSettlePersonSplits(selectedPerson, targetWallet, {
+                            amount: settleAmountInput,
+                            clearRemaining: true
+                          });
+                          if (ok) setSettlingPersonKey(null);
+                        }}
+                        className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate tactile-press ${theme.primaryBtnIncome}`}
+                      >
+                        ✓ +{formatMoney(parsedPersonSettleAmt, effectiveSettleCurrency, { signed: false })} &amp; Clear
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const targetWallet = effectiveSettleWallet?.id;
+                      if (!targetWallet) return;
+                      const ok = await onSettlePersonSplits(selectedPerson, targetWallet, {
+                        amount: settleAmountInput,
+                        clearRemaining: false
+                      });
+                      if (ok) setSettlingPersonKey(null);
+                    }}
+                    className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
+                  >
+                    Confirm +{formatMoney(parsedPersonSettleAmt, effectiveSettleCurrency, { signed: false })}
+                  </button>
+                )}
               </div>
             )}
           </div>
