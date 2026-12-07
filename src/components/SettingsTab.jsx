@@ -22,6 +22,7 @@ const SETTINGS_SECTIONS = [
 
 export function SettingsTab({
   theme,
+  privacyMode = false,
   tabTransitionClass,
   themePref,
   themeMode,
@@ -163,7 +164,7 @@ export function SettingsTab({
               <div className="min-w-0">
                 <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Home Currency</p>
                 <p className={`text-[11px] font-medium truncate ${theme.textMuted}`}>
-                  Used for Insights total pill &amp; new wallets
+                  Used for combined balance, Insights &amp; new wallets
                 </p>
               </div>
               <button
@@ -351,8 +352,10 @@ export function SettingsTab({
                     <div className="flex items-center gap-1.5 tabular-nums shrink-0">
                       {category.type === 'expense' && (
                         <span className={`text-xs font-display font-bold mr-1 ${theme.textAccent}`}>
-                          {formatCurrencyAmount(spent, homeCurrency)}
-                          {budget > 0 ? ` / ${formatCurrencyAmount(budget, homeCurrency)}` : ''}
+                          {privacyMode ? `${homeCurrencyMeta.symbol}••••` : formatCurrencyAmount(spent, homeCurrency)}
+                          {budget > 0
+                            ? ` / ${privacyMode ? `${homeCurrencyMeta.symbol}••••` : formatCurrencyAmount(budget, homeCurrency)}`
+                            : ''}
                         </span>
                       )}
                       <button

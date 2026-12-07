@@ -3,27 +3,32 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   computeAnalytics,
+  computeSplitShareFromPreset,
   computeSplitSummary,
   formatTransferNote,
   hasOAuthParamsInUrl,
   parseShortcutCategoryTag,
-  parseTransferReceiveTag
+  parseTransferReceiveTag,
+  roundMoney
 } from '../src/analytics.js';
 import {
   convertCurrencyAmount,
   DEFAULT_RATES_USD,
   formatCurrencyAmount,
-  getExchangeRate
+  getExchangeRate,
+  roundForCurrency
 } from '../src/currencies.js';
 import {
   readHotCachedWorkspace,
   writeHotCachedWorkspace
 } from '../src/storage.js';
 import {
+  applyChanges,
   insertTransactionSorted,
   sendQueuedEntry,
   sortTransactionsDesc,
   walletChanges,
+  withPendingEntries,
   writeTransactionChange
 } from '../src/ledger.js';
 
@@ -442,4 +447,113 @@ test('APP-3/CALC-6 & STR-3: writeHotCachedWorkspace preserves backdated pendingS
   } finally {
     globalThis.localStorage = prevStorage;
   }
+});
+
+test('regression: roundForCurrency and roundMoney handle 0/2/3 decimals, negatives, and -0', () => {
+  assert.equal(roundForCurrency(1.2345, 'KWD'), 1.235);
+  assert.equal(roundForCurrency(-1.2345, 'KWD'), -1.235);
+  assert.equal(Object.is(roundForCurrency(-0.0001, 'KWD'), 0), true);
+
+  assert.equal(roundForCurrency(199.6, 'JPY'), 200);
+  assert.equal(roundForCurrency(-199.5, 'JPY'), -200);
+  assert.equal(Object.is(roundForCurrency(-0.4, 'JPY'), 0), true);
+
+  assert.equal(roundMoney(10.005, 2), 10.01);
+  assert.equal(roundMoney(-10.005, 2), -10.01);
+  assert.equal(Object.is(roundMoney(-0.001, 2), 0), true);
+});
+
+test('regression: 3-decimal KWD and 0-decimal JPY precision across ledger, splits, and analytics', () => {
+  const kwdExpenseDelta = walletChanges({
+    type: 'expense',
+    wallet_id: 'kwd-1',
+    amount: 12.345
+  });
+  assert.deepEqual(kwdExpenseDelta, [['kwd-1', -12.345]]);
+
+  const fxTransferDelta = walletChanges({
+    type: 'transfer',
+    wallet_id: 'kwd-1',
+    to_wallet_id: 'inr-1',
+    amount: 1.234,
+    to_amount: 345.67
+  });
+  assert.deepEqual(fxTransferDelta, [
+    ['kwd-1', -1.234],
+    ['inr-1', 345.67]
+  ]);
+
+  const updatedWallets = applyChanges(
+    [{ id: 'kwd-1', balance: 100.5 }],
+    new Map(kwdExpenseDelta)
+  );
+  assert.equal(updatedWallets[0].balance, 88.155);
+
+  const pendingResult = withPendingEntries(
+    [{ id: 'kwd-1', balance: 100.5 }],
+    [],
+    [
+      {
+        action: 'insert_tx',
+        tempId: 'temp-1',
+        payload: {
+          id: 'tx-pending-kwd',
+          type: 'expense',
+          wallet_id: 'kwd-1',
+          amount: 1.235,
+          created_at: '2026-03-01T10:00:00Z'
+        }
+      }
+    ]
+  );
+  assert.equal(pendingResult.wallets[0].balance, 99.265);
+  assert.equal(pendingResult.transactions.length, 1);
+
+  assert.deepEqual(
+    computeSplitShareFromPreset(10.555, { enabled: true, mode: 'fraction', divisor: 2 }, 'KWD'),
+    { isSplit: true, myShare: 5.278, owed: 5.277, invalid: false }
+  );
+  assert.deepEqual(
+    computeSplitShareFromPreset(1001, { enabled: true, mode: 'fraction', divisor: 2 }, 'JPY'),
+    { isSplit: true, myShare: 501, owed: 500, invalid: false }
+  );
+
+  const categories = [{ id: 'c-food', name: 'Food', type: 'expense', icon: '🍔', monthly_budget: 200 }];
+  const wallets = [{ id: 'kwd-1', name: 'KWD Cash', currency: 'KWD', balance: 100 }];
+  const kwdSplitTx = {
+    id: 'tx-kwd-split',
+    type: 'expense',
+    wallet_id: 'kwd-1',
+    category_id: 'c-food',
+    amount: 10.555,
+    my_share: 5.278,
+    note: 'Dinner [with:Sam]',
+    created_at: '2026-12-01T12:00:00Z'
+  };
+
+  const splitSummary = computeSplitSummary([kwdSplitTx], wallets, 'INR');
+  assert.equal(splitSummary.splitInfoById.get('tx-kwd-split')?.pendingOwed, 5.277);
+  const sam = splitSummary.personBalances.find((p) => p.key === 'sam');
+  assert.equal(sam?.pendingByCurrency.find((c) => c.currency === 'KWD')?.pendingOwed, 5.277);
+
+  const analytics = computeAnalytics({
+    transactions: [kwdSplitTx],
+    categories,
+    wallets,
+    analyticsRange: 'custom',
+    customStartDate: '2026-12-01',
+    customEndDate: '2026-12-02',
+    currencyFilter: 'KWD',
+    homeCurrency: 'INR',
+    fxRates: DEFAULT_RATES_USD,
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note || '' })
+  });
+  assert.equal(analytics.totalExpense, 5.278);
+  assert.equal(analytics.owedCreatedInPeriod, 5.277);
+});
+
+test('regression: index.css excludes non-source artifacts from Tailwind v4 content scanning', () => {
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('@source not "../repomix-output.xml";'));
+  assert.ok(css.includes('@source not "../.tmp.driveupload";'));
 });

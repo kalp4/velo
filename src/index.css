@@ -1,5 +1,11 @@
 @import "tailwindcss";
 @source not "../tests";
+@source not "../repomix-output.xml";
+@source not "../.tmp.driveupload";
+@source not "../public";
+@source not "../api";
+@source not "../supabase";
+@source not "../README.md";
 
 @layer base {
   * {

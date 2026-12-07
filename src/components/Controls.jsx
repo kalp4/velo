@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ICON_CATALOG, ICON_GROUPS, getContrastInkColor } from '../constants';
 import { computeSplitShareFromPreset } from '../analytics';
-import { CURRENCIES, getCurrencyMeta, normalizeCurrencyCode, searchCurrencies } from '../currencies';
+import { CURRENCIES, formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode, searchCurrencies } from '../currencies';
 import { playQuickChip, playTabSwitch } from '../sounds';
 
 export function BrandLogo({ className = 'w-16 h-16' }) {
@@ -581,6 +581,7 @@ export function SplitSharePicker({
   theme,
   totalAmount,
   currencySymbol,
+  currencyCode = null,
   decimals = 2,
   splitState,
   onChange,
@@ -589,7 +590,11 @@ export function SplitSharePicker({
   splitPeople = []
 }) {
   const amountStep = decimals === 0 ? '1' : decimals === 3 ? '0.001' : '0.01';
-  const preview = computeSplitShareFromPreset(totalAmount, splitState);
+  const preview = computeSplitShareFromPreset(totalAmount, splitState, currencyCode);
+  const formatVal = (val) =>
+    currencyCode
+      ? formatCurrencyAmount(val, currencyCode, { signed: false })
+      : `${currencySymbol}${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: decimals })}`;
   const customDivisor = Math.max(2, Math.min(99, Math.floor(Number(splitState.divisor) || 5)));
   const isCustomN = splitState.mode === 'fraction' && Boolean(splitState.isCustomN);
   const exceedsSettled = settledFloor > 0 && preview.owed < settledFloor;
@@ -778,7 +783,7 @@ export function SplitSharePicker({
         </div>
 
         {splitPeople.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pb-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
             {splitPeople.slice(0, 6).map((person) => {
               const selected = String(splitState.splitWith || '').trim().toLowerCase() === person.toLowerCase();
               return (
@@ -806,26 +811,22 @@ export function SplitSharePicker({
         <div className="flex items-center justify-between px-1 text-[11px] font-semibold">
           {exceedsSettled ? (
             <span className={theme.expenseText}>
-              Owed amount can&apos;t be less than {currencySymbol}
-              {settledFloor.toLocaleString('en-IN')} already settled.
+              Owed amount can&apos;t be less than {formatVal(settledFloor)} already settled.
             </span>
           ) : splitState.mode === 'custom' && preview.invalid && totalAmount > 0 ? (
             <span className={theme.expenseText}>
-              Enter a share smaller than {currencySymbol}
-              {totalAmount.toLocaleString('en-IN')}.
+              Enter a share smaller than {formatVal(totalAmount)}.
             </span>
           ) : totalAmount > 0 ? (
             <>
               <span className={theme.textSecondary}>
                 Your share:{' '}
                 <strong className={`font-display tabular-nums ${theme.textPrimary}`}>
-                  {currencySymbol}
-                  {preview.myShare.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                  {formatVal(preview.myShare)}
                 </strong>
               </span>
               <span className={`${theme.transferText} font-display font-bold tabular-nums`}>
-                Owed: {currencySymbol}
-                {preview.owed.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                Owed: {formatVal(preview.owed)}
               </span>
             </>
           ) : null}
@@ -977,7 +978,7 @@ export function CurrencyPicker({
   return (
     <div className="space-y-2">
       {!isExpanded ? (
-        <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-0.5 px-0.5 py-0.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-0.5 px-0.5 pt-0.5 pb-1.5">
           {quickList.map((item) => (
             <SelectionChip
               key={item.code}

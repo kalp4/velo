@@ -6,7 +6,8 @@ import {
   formatCurrencyAmount,
   getCurrencyMeta,
   getExchangeRate,
-  normalizeCurrencyCode
+  normalizeCurrencyCode,
+  roundForCurrency
 } from '../currencies';
 import {
   computeSplitShareFromPreset,
@@ -157,6 +158,7 @@ export function KeypadTab({
   const activeCurrency = normalizeCurrencyCode(selectedAccount?.currency || baseHome, baseHome);
   const activeCurrencyMeta = getCurrencyMeta(activeCurrency);
   const activeSymbol = activeCurrencyMeta.symbol;
+  const symbolNeedsSpace = /[A-Za-z0-9\u0600-\u06FF]$/.test(activeSymbol);
   const quickAddAmounts = getQuickAddAmounts(activeCurrency, fxRates);
   const hasMultipleCurrencies = useMemo(
     () => new Set(accounts.map((a) => normalizeCurrencyCode(a?.currency || baseHome, baseHome))).size > 1,
@@ -165,7 +167,10 @@ export function KeypadTab({
 
   const numericAmount = parseFloat(amountStr) || 0;
   const currentBalance = Number(selectedAccount?.balance || 0);
-  const projectedBalance = entryType === 'income' ? currentBalance + numericAmount : currentBalance - numericAmount;
+  const projectedBalance = roundForCurrency(
+    entryType === 'income' ? currentBalance + numericAmount : currentBalance - numericAmount,
+    activeCurrency
+  );
   const willOverdraw = Boolean(
     selectedAccount && numericAmount > 0 && entryType !== 'income' && projectedBalance < 0
   );
@@ -176,6 +181,7 @@ export function KeypadTab({
     ? normalizeCurrencyCode(destinationAccount.currency || baseHome, activeCurrency)
     : activeCurrency;
   const destCurrencyMeta = getCurrencyMeta(destCurrency);
+  const destSymbolNeedsSpace = /[A-Za-z0-9\u0600-\u06FF]$/.test(destCurrencyMeta.symbol);
   const isCrossCurrencyTransfer =
     entryType === 'transfer' && Boolean(destinationAccount) && activeCurrency !== destCurrency;
   const effectiveRates = fxRates || DEFAULT_RATES_USD;
@@ -198,14 +204,17 @@ export function KeypadTab({
       ? parsedManualReceive
       : convertedEstimate
     : numericAmount;
-  const projectedDestinationBalance = Number(destinationAccount?.balance || 0) + effectiveReceiveAmount;
+  const projectedDestinationBalance = roundForCurrency(
+    Number(destinationAccount?.balance || 0) + effectiveReceiveAmount,
+    destCurrency
+  );
 
   const [integerDisplay, decimalDisplay] = String(formattedDisplayAmount).split('.');
   const isCustomDate = Boolean(entryDate && entryDate !== todayDateStr);
   const dateChipLabel = formatDateChipLabel(entryDate, todayDateStr);
   const isSplitActive = entryType === 'expense' && Boolean(splitConfig?.enabled);
   const splitPreview = isSplitActive
-    ? computeSplitShareFromPreset(numericAmount, splitConfig)
+    ? computeSplitShareFromPreset(numericAmount, splitConfig, activeCurrency)
     : { isSplit: false, myShare: numericAmount, owed: 0, invalid: false };
   const splitBadgeLabel =
     splitConfig?.mode === 'owed'
@@ -218,8 +227,10 @@ export function KeypadTab({
     : splitBadgeLabel;
 
   const desktopAmountScaleClass =
-    amountFontSizeClass === 'text-[28px]'
-      ? 'md:text-[34px]'
+    amountFontSizeClass === 'text-[26px]'
+      ? 'md:text-[32px]'
+      : amountFontSizeClass === 'text-[30px]'
+      ? 'md:text-[36px]'
       : amountFontSizeClass === 'text-[34px]'
       ? 'md:text-[42px]'
       : 'md:text-[50px]';
@@ -296,7 +307,7 @@ export function KeypadTab({
                 onClick={() => onOpenEditTransaction?.(tx)}
                 className={`w-full p-2 rounded-2xl flex items-center justify-between gap-2 text-left cursor-pointer tactile-press ${theme.listRow}`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 flex-1 min-w-0">
                   <span
                     className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}
                     style={{ backgroundColor: badgeColor }}
@@ -316,7 +327,7 @@ export function KeypadTab({
                           (tx.type === 'income' ? 'Income' : 'Expense')}
                     </p>
                     <p className={`text-[10.5px] font-medium truncate ${theme.textMuted}`}>
-                      {sourceAccount?.name || 'Account'}
+                      {tx.type === 'transfer' ? resolved.cleanNote || 'Transfer' : sourceAccount?.name || 'Account'}
                       {tx.created_at ? ` · ${formatDayGroupLabel(tx.created_at)}` : ''}
                     </p>
                   </div>
@@ -448,7 +459,7 @@ export function KeypadTab({
           </div>
 
           <div
-            className={`relative z-10 ${amountFontSizeClass} ${desktopAmountScaleClass} leading-none font-display font-bold tracking-tight tabular-nums transition-transform duration-100 my-0.5 md:my-1.5 ${
+            className={`relative z-10 max-w-full flex items-baseline justify-center whitespace-nowrap ${amountFontSizeClass} ${desktopAmountScaleClass} leading-none font-display font-bold tracking-tight tabular-nums transition-transform duration-100 my-0.5 md:my-1.5 ${
               isAmountAnimating ? 'scale-[1.06] -rotate-1' : 'scale-100'
             } ${
               willOverdraw
@@ -460,7 +471,7 @@ export function KeypadTab({
                 : theme.expenseText
             }`}
           >
-            <span className={`text-2xl mr-1 font-display ${theme.textMuted}`}>
+            <span className={`text-2xl ${symbolNeedsSpace ? 'mr-1.5' : 'mr-1'} font-display ${theme.textMuted}`}>
               {entryType === 'income' ? '+' : entryType === 'expense' && amountStr !== '0' ? '-' : ''}
               {activeSymbol}
             </span>
@@ -510,15 +521,15 @@ export function KeypadTab({
               })}
             </div>
           ) : (
-            <div className={`relative z-10 flex items-center gap-1.5 ${isSplitActive ? 'mt-1.5 md:mt-2' : 'mt-2'} pb-0.5`}>
+            <div className={`relative z-10 max-w-full flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 ${isSplitActive ? 'mt-1.5 md:mt-2' : 'mt-2'} pb-1`}>
               {quickAddAmounts.map((increment) => (
                 <button
                   key={increment}
                   type="button"
                   onClick={() => onQuickAddAmount(increment)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold tabular-nums tactile-press ${theme.pillIdle}`}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold tabular-nums shrink-0 tactile-press ${theme.pillIdle}`}
                 >
-                  +{activeSymbol}{increment >= 1000 ? `${increment / 1000}k` : increment}
+                  +{activeSymbol}{symbolNeedsSpace ? ' ' : ''}{increment >= 1000 ? `${increment / 1000}k` : increment}
                 </button>
               ))}
             </div>
@@ -530,6 +541,7 @@ export function KeypadTab({
                 theme={theme}
                 totalAmount={numericAmount}
                 currencySymbol={activeSymbol}
+                currencyCode={activeCurrency}
                 splitState={splitConfig}
                 onChange={setSplitConfig}
                 compact
@@ -563,8 +575,7 @@ export function KeypadTab({
                     willOverdraw ? theme.expenseText : entryType === 'income' ? theme.incomeText : theme.textSecondary
                   }`}
                 >
-                  {projectedBalance < 0 ? '-' : ''}
-                  {formatCurrencyAmount(Math.abs(projectedBalance), activeCurrency, { maximumFractionDigits: 2 })}
+                  {formatCurrencyAmount(projectedBalance, activeCurrency)}
                 </span>
                 {willOverdraw && (
                   <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-display font-bold ${theme.expenseSoft}`}>
@@ -575,10 +586,10 @@ export function KeypadTab({
                   <>
                     <span className="opacity-45">·</span>
                     <span className={theme.textSecondary}>
-                      Mine {formatCurrencyAmount(splitPreview.myShare, activeCurrency, { maximumFractionDigits: 2 })}
+                      Mine {formatCurrencyAmount(splitPreview.myShare, activeCurrency)}
                     </span>
                     <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
-                      Owed {formatCurrencyAmount(splitPreview.owed, activeCurrency, { maximumFractionDigits: 2 })}
+                      Owed {formatCurrencyAmount(splitPreview.owed, activeCurrency)}
                     </span>
                   </>
                 )}
@@ -588,8 +599,8 @@ export function KeypadTab({
                     <span className={`font-bold ${theme.textSecondary}`}>
                       {destinationAccount.icon} {destinationAccount.name}
                     </span>
-                    <span className={`font-display font-bold tabular-nums ${theme.incomeText}`}>
-                      → {formatCurrencyAmount(projectedDestinationBalance, destCurrency, { maximumFractionDigits: 2 })}
+                    <span className={`font-display font-bold tabular-nums ${projectedDestinationBalance < 0 ? theme.expenseText : theme.incomeText}`}>
+                      → {formatCurrencyAmount(projectedDestinationBalance, destCurrency)}
                     </span>
                   </>
                 )}
@@ -600,7 +611,7 @@ export function KeypadTab({
       </div>
 
       {/* Account & Category Selectors */}
-      <div className="w-full min-w-0 space-y-1.5 shrink-0 overflow-hidden">
+      <div className="w-full min-w-0 space-y-1.5 shrink-0 overflow-x-hidden">
         <div className="w-full min-w-0 space-y-1">
           <div className="flex items-center justify-between px-0.5">
             <span className={`text-[11px] font-display uppercase tracking-wider font-bold ${theme.textMuted}`}>
@@ -617,7 +628,7 @@ export function KeypadTab({
             )}
           </div>
 
-          <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1">
+          <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1.5">
             {accounts.length === 0 ? (
               <SelectionChip theme={theme} active={false} onClick={onOpenNewAccount}>
                 + Add your first account
@@ -653,7 +664,7 @@ export function KeypadTab({
 
           {entryType === 'transfer' && accounts.length > 1 && (
             <div className="space-y-1.5">
-              <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1">
+              <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1.5">
                 {accounts
                   .filter((account) => account.id !== selectedAccountId)
                   .map((account, index) => {
@@ -690,7 +701,7 @@ export function KeypadTab({
                       Receive in {destinationAccount.name} ({destCurrencyMeta.code})
                     </p>
                     <p className={`text-[10.5px] font-medium ${theme.textMuted}`}>
-                      {hasMultipleCurrencies ? `1 ${activeCurrencyMeta.code} ≈ ${destCurrencyMeta.symbol}${formattedFxRate}` : ''}
+                      {hasMultipleCurrencies ? `1 ${activeCurrencyMeta.code} ≈ ${destCurrencyMeta.symbol}${destSymbolNeedsSpace ? ' ' : ''}${formattedFxRate}` : ''}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -741,7 +752,7 @@ export function KeypadTab({
                 + Custom
               </button>
             </div>
-            <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1">
+            <div className="w-full flex gap-2 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2 md:flex-wrap md:overflow-visible md:px-0 md:pb-1.5">
               {filteredCategories.length === 0 ? (
                 <SelectionChip
                   theme={theme}
@@ -831,9 +842,7 @@ export function KeypadTab({
         >
           {isSplitActive
             ? numericAmount > 0 && !splitPreview.invalid && !privacyMode
-              ? `Save Split · Mine ${formatCurrencyAmount(splitPreview.myShare, activeCurrency, {
-                  maximumFractionDigits: 2
-                })}`
+              ? `Save Split · Mine ${formatCurrencyAmount(splitPreview.myShare, activeCurrency)}`
               : 'Save Split 🤝'
             : `Save ${entryType === 'transfer' ? 'Transfer ⇄' : entryType === 'income' ? 'Income 💰' : 'Expense 💸'}`}
           {isCustomDate ? ` · ${dateChipLabel}` : ''}

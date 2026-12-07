@@ -5,7 +5,8 @@ import {
   DEFAULT_RATES_USD,
   formatCurrencyAmount,
   getCurrencyMeta,
-  normalizeCurrencyCode
+  normalizeCurrencyCode,
+  roundForCurrency
 } from '../currencies';
 import {
   computeSplitShareFromPreset,
@@ -73,9 +74,12 @@ export function AccountModal({
     event.preventDefault();
     if (!name.trim()) return;
     const fields = { name: name.trim(), type: accountType, currency, color, icon: icon || '💳' };
-    const parsedBalance = roundMoney(parseFloat(balanceInput) || 0);
-    // Preserve concurrent balance mutations when only metadata (name/color/icon/currency) changes.
-    if (!isEditing || parsedBalance !== initialBalance) fields.balance = parsedBalance;
+    const parsedBalance = roundForCurrency(parseFloat(balanceInput) || 0, currency);
+    const inputModified = balanceInput !== String(account?.balance ?? 0);
+    // Preserve concurrent balance mutations when only metadata (name/color/icon) changes.
+    if (!isEditing || ((inputModified || currency !== account?.currency) && parsedBalance !== initialBalance)) {
+      fields.balance = parsedBalance;
+    }
     onSave(fields, account?.id || null);
   };
 
@@ -420,7 +424,8 @@ export function TransactionModal({
       ? theme.incomeHex
       : getCategoryAccentColor(selectedCategory, Math.max(0, selectedCategoryIdx));
   const modalTitle = isSettlement ? 'Edit Payback' : `Edit ${transaction.type}`;
-  const parsedAmount = roundMoney(parseFloat(amountInput) || 0);
+  const parsedAmount = roundForCurrency(parseFloat(amountInput) || 0, sourceCurrency);
+  const todayDateStr = formatLocalDateInput(null);
 
   const recalcReceiveIfNeeded = (nextAmountStr, nextFromCode, nextToCode) => {
     const num = parseFloat(nextAmountStr) || 0;
@@ -463,7 +468,7 @@ export function TransactionModal({
     event.preventDefault();
     let nextMyShare = null;
     if (transaction.type === 'expense' && splitState.enabled) {
-      const splitResult = computeSplitShareFromPreset(parsedAmount, splitState);
+      const splitResult = computeSplitShareFromPreset(parsedAmount, splitState, sourceCurrency);
       nextMyShare = splitResult.invalid ? NaN : splitResult.myShare;
     }
 
@@ -535,6 +540,7 @@ export function TransactionModal({
           </label>
           <input
             type="date"
+            max={dateInput > todayDateStr ? dateInput : todayDateStr}
             value={dateInput}
             onChange={(e) => setDateInput(e.target.value)}
             className={`w-full rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold focus:outline-none ${theme.input}`}
@@ -735,6 +741,7 @@ export function TransactionModal({
               theme={theme}
               totalAmount={parsedAmount}
               currencySymbol={activeSymbol}
+              currencyCode={sourceCurrency}
               decimals={sourceMeta.decimals}
               splitState={splitState}
               onChange={setSplitState}
@@ -863,6 +870,7 @@ export function TransactionModal({
                       />
                       <input
                         type="date"
+                        max={settleDate > todayDateStr ? settleDate : todayDateStr}
                         aria-label="Payback date"
                         value={settleDate}
                         onChange={(e) => setSettleDate(e.target.value)}
@@ -881,7 +889,7 @@ export function TransactionModal({
                       onClick={handleConfirmSettle}
                       className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
                     >
-                      Confirm +{formatCurrencyAmount(roundMoney(parseFloat(settleAmount) || 0), settleCurrency, { signed: false })}
+                      Confirm +{formatCurrencyAmount(roundForCurrency(parseFloat(settleAmount) || 0, settleCurrency), settleCurrency, { signed: false })}
                     </button>
                   </div>
                 ))}

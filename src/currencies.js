@@ -263,7 +263,9 @@ export function roundForCurrency(value, currencyCode = 'INR') {
   const num = Number(value) || 0;
   const decimals = getCurrencyMeta(currencyCode).decimals;
   const factor = 10 ** decimals;
-  return Math.round((num + Number.EPSILON) * factor) / factor;
+  const sign = num < 0 ? -1 : 1;
+  const rounded = (sign * Math.round((Math.abs(num) + Number.EPSILON) * factor)) / factor;
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function normalizeCurrencyCode(raw, fallback = 'INR') {

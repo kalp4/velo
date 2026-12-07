@@ -56,14 +56,16 @@ export function AccountsTab({
     return privacyMode ? `${meta.symbol}••••` : formatCurrencyAmount(value, meta.code, options);
   };
 
-  const formatMultiCurrencyList = (entries, fallbackZero = true) => {
+  const formatMultiCurrencyList = (entries, fallbackZero = true, prefix = '') => {
     if (!entries || entries.length === 0) {
       return fallbackZero ? formatMoney(0, baseHome) : '';
     }
     if (privacyMode) {
       return entries.map((e) => `${getCurrencyMeta(e.currency).symbol}••••`).join(' · ');
     }
-    return entries.map((e) => formatCurrencyAmount(e.amount, e.currency)).join(' + ');
+    return entries
+      .map((e) => `${e.amount > 0 ? prefix : ''}${formatCurrencyAmount(e.amount, e.currency, { signed: !prefix })}`)
+      .join(' + ');
   };
 
   const [settlingPersonKey, setSettlingPersonKey] = useState(null);
@@ -74,13 +76,24 @@ export function AccountsTab({
     activityPersonFilter !== 'all'
       ? personBalances.find((p) => p.key === activityPersonFilter) || null
       : null;
-  const selectedPersonPrimaryCurrency = selectedPerson?.pendingByCurrency?.[0]?.currency || selectedPerson?.currency || baseHome;
+  const selectedPersonPendingCurrencies = useMemo(() => {
+    const list = selectedPerson?.pendingByCurrency?.map((c) => c.currency) || [];
+    if (list.length > 0) return list;
+    return selectedPerson?.currency ? [selectedPerson.currency] : [baseHome];
+  }, [selectedPerson, baseHome]);
+  const selectedPersonPrimaryCurrency = selectedPersonPendingCurrencies[0] || baseHome;
   const matchingSettleAccounts = useMemo(() => {
-    const filtered = accounts.filter(
-      (w) => normalizeCurrencyCode(w?.currency || baseHome, baseHome) === selectedPersonPrimaryCurrency
-    );
+    const pendingSet = new Set(selectedPersonPendingCurrencies);
+    const filtered = accounts.filter((w) => pendingSet.has(normalizeCurrencyCode(w?.currency || baseHome, baseHome)));
     return filtered.length > 0 ? filtered : accounts;
-  }, [accounts, baseHome, selectedPersonPrimaryCurrency]);
+  }, [accounts, baseHome, selectedPersonPendingCurrencies]);
+  const effectiveSettleWallet =
+    matchingSettleAccounts.find((w) => w.id === settleWalletId) || matchingSettleAccounts[0] || null;
+  const effectiveSettleCurrency = effectiveSettleWallet
+    ? normalizeCurrencyCode(effectiveSettleWallet.currency || baseHome, baseHome)
+    : selectedPersonPrimaryCurrency;
+  const effectiveSettlePending =
+    selectedPerson?.pendingByCurrency?.find((c) => c.currency === effectiveSettleCurrency) || null;
 
   const renderSplitBanner = (visibilityClass) =>
     (splitSummary?.totalPendingOwed > 0 || activitySplitOnly || personBalances.length > 0) && (
@@ -125,7 +138,7 @@ export function AccountsTab({
         )}
 
         {personBalances.length > 0 && setActivityPersonFilter && (
-          <div className="w-full flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 py-0.5">
+          <div className="w-full flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
             {personBalances.map((person) => {
               const active = activityPersonFilter === person.key;
               return (
@@ -203,12 +216,12 @@ export function AccountsTab({
 
             {settlingPersonKey === selectedPerson.key && accounts.length > 0 && (
               <div className="space-y-2 pt-1 border-t border-dashed border-current/15 animate-tab">
-                <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 py-0.5">
+                <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
                   {matchingSettleAccounts.map((w, index) => (
                     <SelectionChip
                       key={w.id}
                       theme={theme}
-                      active={(settleWalletId || matchingSettleAccounts[0]?.id) === w.id}
+                      active={(effectiveSettleWallet?.id || '') === w.id}
                       accentColor={w.color || ACCOUNT_COLORS[index % ACCOUNT_COLORS.length]}
                       onClick={() => {
                         playQuickChip();
@@ -228,20 +241,16 @@ export function AccountsTab({
                 <button
                   type="button"
                   onClick={async () => {
-                    const targetWallet = settleWalletId || matchingSettleAccounts[0]?.id;
+                    const targetWallet = effectiveSettleWallet?.id;
                     if (!targetWallet) return;
                     const ok = await onSettlePersonSplits(selectedPerson, targetWallet);
                     if (ok) setSettlingPersonKey(null);
                   }}
                   className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
                 >
-                  Confirm +
-                  {formatMultiCurrencyList(
-                    selectedPerson.pendingByCurrency?.filter((c) => c.currency === selectedPersonPrimaryCurrency)
-                      ?.length
-                      ? selectedPerson.pendingByCurrency.filter((c) => c.currency === selectedPersonPrimaryCurrency)
-                      : [{ currency: selectedPersonPrimaryCurrency, amount: selectedPerson.pendingOwed }]
-                  )}
+                  {effectiveSettlePending
+                    ? `Confirm +${formatMoney(effectiveSettlePending.amount, effectiveSettleCurrency, { signed: false })}`
+                    : `Select a ${selectedPersonPrimaryCurrency} account`}
                 </button>
               </div>
             )}
@@ -272,7 +281,7 @@ export function AccountsTab({
             )}
           </div>
 
-          <div className="w-full flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:overflow-visible md:px-0 md:pb-1 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 lg:pr-0.5 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">
+          <div className="w-full flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:max-h-[260px] md:overflow-y-auto md:custom-scroll md:px-0 md:pb-2 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:max-h-none lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 lg:pr-0.5 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">
             {accounts.map((account, index) => {
               const isFiltered = activityAccountFilter === account.id;
               const accent = account.color || ACCOUNT_COLORS[index % ACCOUNT_COLORS.length];
@@ -438,11 +447,12 @@ export function AccountsTab({
                       matchingSummary.byCurrency
                         .filter((c) => c.outflow > 0)
                         .map((c) => ({ currency: c.currency, amount: c.outflow })),
-                      true
+                      true,
+                      '-'
                     )
                   : privacyMode
                   ? `${getCurrencyMeta(matchingSummary.currency || baseHome).symbol}••••`
-                  : `-${formatCurrencyAmount(matchingSummary.outflow, matchingSummary.currency || baseHome)}`}
+                  : `${matchingSummary.outflow > 0 ? '-' : ''}${formatCurrencyAmount(matchingSummary.outflow, matchingSummary.currency || baseHome, { signed: false })}`}
               </span>
             </div>
             <div className={`px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 ${theme.card}`}>
@@ -455,21 +465,30 @@ export function AccountsTab({
                       matchingSummary.byCurrency
                         .filter((c) => c.inflow > 0)
                         .map((c) => ({ currency: c.currency, amount: c.inflow })),
-                      true
+                      true,
+                      '+'
                     )
                   : privacyMode
                   ? `${getCurrencyMeta(matchingSummary.currency || baseHome).symbol}••••`
-                  : `+${formatCurrencyAmount(matchingSummary.inflow, matchingSummary.currency || baseHome)}`}
+                  : `+${formatCurrencyAmount(matchingSummary.inflow, matchingSummary.currency || baseHome, { signed: false })}`}
               </span>
             </div>
             <div className={`px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 ${theme.card}`}>
               <span className={`text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textMuted}`}>
-                {matchingSummary.byCurrency?.length > 1 ? 'Net by Currency' : 'Period Net'}
+                {matchingSummary.byCurrency?.length > 1 ? 'Net by Currency' : matchingSummary.isAccountScoped ? 'Account Net' : 'Period Net'}
               </span>
               <span
                 className={`text-sm font-display font-bold tabular-nums truncate ${
-                  matchingSummary.byCurrency?.length > 1 || matchingSummary.net >= 0
+                  matchingSummary.byCurrency?.length > 1
+                    ? matchingSummary.byCurrency.every((c) => c.net >= 0) && matchingSummary.byCurrency.some((c) => c.net > 0)
+                      ? theme.incomeText
+                      : matchingSummary.byCurrency.every((c) => c.net < 0)
+                      ? theme.expenseText
+                      : theme.textPrimary
+                    : matchingSummary.net > 0
                     ? theme.incomeText
+                    : matchingSummary.net < 0
+                    ? theme.expenseText
                     : theme.textPrimary
                 }`}
               >
@@ -478,14 +497,15 @@ export function AccountsTab({
                       .map((c) =>
                         privacyMode
                           ? `${getCurrencyMeta(c.currency).symbol}••••`
-                          : `${c.net >= 0 ? '+' : '-'}${formatCurrencyAmount(Math.abs(c.net), c.currency)}`
+                          : `${c.net > 0 ? '+' : c.net < 0 ? '-' : ''}${formatCurrencyAmount(Math.abs(c.net), c.currency, { signed: false })}`
                       )
                       .join(' · ')
                   : privacyMode
                   ? `${getCurrencyMeta(matchingSummary.currency || baseHome).symbol}••••`
-                  : `${matchingSummary.net >= 0 ? '+' : '-'}${formatCurrencyAmount(
+                  : `${matchingSummary.net > 0 ? '+' : matchingSummary.net < 0 ? '-' : ''}${formatCurrencyAmount(
                       Math.abs(matchingSummary.net),
-                      matchingSummary.currency || baseHome
+                      matchingSummary.currency || baseHome,
+                      { signed: false }
                     )}`}
               </span>
             </div>
@@ -516,7 +536,8 @@ export function AccountsTab({
         ) : (
           groupedTransactions.map((group) => {
             const groupCurrencies = group.netByCurrency || [];
-            const singleGroupCurrency = groupCurrencies[0]?.currency || baseHome;
+            const singleGroupCurrency = groupCurrencies[0]?.currency || group.fallbackCurrency || baseHome;
+            const singleGroupNet = groupCurrencies.length === 1 ? groupCurrencies[0].net : group.netSpend;
             return (
             <div key={group.label} className="space-y-1.5">
               <div className={`sticky top-0 z-10 py-1 ${theme.stickyHeader}`}>
@@ -524,20 +545,21 @@ export function AccountsTab({
                   className={`py-1.5 px-3 rounded-full flex items-center justify-between text-[11px] font-display font-bold ${theme.cardSubtle}`}
                 >
                   <span className={theme.textSecondary}>{group.label}</span>
-                  <span className={`tabular-nums ${groupCurrencies.length === 1 && group.netSpend > 0 ? theme.incomeText : theme.textMuted}`}>
+                  <span className={`tabular-nums ${groupCurrencies.length === 1 && singleGroupNet > 0 ? theme.incomeText : theme.textMuted}`}>
                     {groupCurrencies.length > 1
                       ? groupCurrencies
                           .map((c) =>
                             privacyMode
                               ? `${getCurrencyMeta(c.currency).symbol}•••`
-                              : `${c.net > 0 ? '+' : c.net < 0 ? '-' : ''}${formatCurrencyAmount(Math.abs(c.net), c.currency)}`
+                              : `${c.net > 0 ? '+' : c.net < 0 ? '-' : ''}${formatCurrencyAmount(Math.abs(c.net), c.currency, { signed: false })}`
                           )
                           .join(' · ')
                       : privacyMode
                       ? `${getCurrencyMeta(singleGroupCurrency).symbol}•••`
-                      : `${group.netSpend > 0 ? '+' : group.netSpend < 0 ? '-' : ''}${formatCurrencyAmount(
-                          Math.abs(group.netSpend),
-                          singleGroupCurrency
+                      : `${singleGroupNet > 0 ? '+' : singleGroupNet < 0 ? '-' : ''}${formatCurrencyAmount(
+                          Math.abs(singleGroupNet),
+                          singleGroupCurrency,
+                          { signed: false }
                         )}`}
                   </span>
                 </div>
@@ -594,8 +616,8 @@ export function AccountsTab({
                         </p>
                         <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] font-medium ${theme.textMuted}`}>
                           <span className="truncate max-w-full">
-                            {sourceAccount?.name || 'Account'}
-                            {cleanNote && category?.name && !isSettlement ? ` · ${category.name}` : ''}
+                            {tx.type === 'transfer' ? cleanNote || 'Transfer' : sourceAccount?.name || 'Account'}
+                            {tx.type !== 'transfer' && cleanNote && category?.name && !isSettlement ? ` · ${category.name}` : ''}
                             {tx.created_at ? ` · ${formatTimeOnly(tx.created_at)}` : ''}
                           </span>
                           {tx.pendingSync && (
@@ -650,12 +672,21 @@ export function AccountsTab({
                               : theme.textPrimary
                           }`}
                         >
-                          {isCrossCurrencyTransfer
-                            ? `-${formatMoney(tx.amount || 0, txCurrency)} → +${formatMoney(receiveAmount, destCurrency)}`
-                            : `${tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}${formatMoney(
-                                tx.amount || 0,
-                                txCurrency
-                              )}`}
+                          {privacyMode
+                            ? `${getCurrencyMeta(txCurrency).symbol}•••`
+                            : isCrossCurrencyTransfer
+                            ? `-${formatMoney(tx.amount || 0, txCurrency, { signed: false })} → +${formatMoney(receiveAmount, destCurrency, { signed: false })}`
+                            : `${
+                                tx.type === 'income'
+                                  ? '+'
+                                  : tx.type === 'expense'
+                                  ? '-'
+                                  : activityAccountFilter !== 'all' && tx.wallet_id !== tx.to_wallet_id
+                                  ? tx.to_wallet_id === activityAccountFilter
+                                    ? '+'
+                                    : '-'
+                                  : ''
+                              }${formatMoney(tx.amount || 0, txCurrency, { signed: false })}`}
                         </span>
                         {splitInfo && (
                           <span className={`block text-[10px] font-semibold tabular-nums ${theme.textMuted}`}>

@@ -6,7 +6,8 @@ import {
   formatCurrencyAmount,
   getCurrencyMeta,
   getExchangeRate,
-  normalizeCurrencyCode
+  normalizeCurrencyCode,
+  roundForCurrency
 } from '../currencies';
 import { formatDayGroupLabel, getCategoryAccentColor, getPersonalExpenseAmount, isSplitExpense } from '../analytics';
 import { playQuickChip } from '../sounds';
@@ -190,9 +191,9 @@ export function InsightsTab({
       };
     });
     return {
-      holdings: Math.round(holdings * 100) / 100,
-      periodSpend: Math.round(periodSpend * 100) / 100,
-      periodIncome: Math.round(periodIncome * 100) / 100,
+      holdings: roundForCurrency(holdings, homeCurrencyMeta.code),
+      periodSpend: roundForCurrency(periodSpend, homeCurrencyMeta.code),
+      periodIncome: roundForCurrency(periodIncome, homeCurrencyMeta.code),
       perCurrency
     };
   }, [availableCurrencies, homeCurrencyMeta.code, effectiveRates]);
@@ -409,7 +410,7 @@ export function InsightsTab({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             {availableCurrencies.length > 1 ? (
-              <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 py-0.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-1.5">
                 {availableCurrencies.map((entry) => (
                   <SelectionChip
                     key={entry.code}
@@ -567,7 +568,7 @@ export function InsightsTab({
               </div>
 
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar">
+                <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar py-1">
                   {[1, 10, 100, 1000, 5000].map((preset) => (
                     <button
                       key={preset}
@@ -699,8 +700,9 @@ export function InsightsTab({
                         analyticsData.expenseDeltaPct <= 0 ? theme.incomeBadge : theme.expenseBadge
                       }`}
                     >
-                      {analyticsData.expenseDeltaPct > 0 ? '▲ +' : '▼ '}
-                      {analyticsData.expenseDeltaPct}% vs prev
+                      {analyticsData.expenseDeltaPct === 0
+                        ? '• 0% vs prev'
+                        : `${analyticsData.expenseDeltaPct > 0 ? '▲ +' : '▼ '}${analyticsData.expenseDeltaPct}% vs prev`}
                     </span>
                   )}
                 </div>
@@ -896,7 +898,11 @@ export function InsightsTab({
                           )}
                         </div>
 
-                        <div className="flex flex-col items-center leading-none min-h-[20px] justify-center">
+                        <div
+                          className={`flex flex-col items-center justify-start leading-none pt-0.5 ${
+                            analyticsData.effectiveDays > 7 ? 'h-[30px]' : 'h-[22px]'
+                          }`}
+                        >
                           {labelParts && labelParts.length === 2 ? (
                             <>
                               <span
@@ -1328,8 +1334,9 @@ export function InsightsTab({
                                 activeCategory.deltaPct <= 0 ? theme.incomeSoft : theme.expenseSoft
                               }`}
                             >
-                              {activeCategory.deltaPct > 0 ? '▲ +' : '▼ '}
-                              {activeCategory.deltaPct}%
+                              {activeCategory.deltaPct === 0
+                                ? '• 0%'
+                                : `${activeCategory.deltaPct > 0 ? '▲ +' : '▼ '}${activeCategory.deltaPct}%`}
                             </span>
                           )}
                         </div>
@@ -1555,10 +1562,15 @@ export function InsightsTab({
                               {formatAmount(Math.abs(account.net))}
                             </span>
                           </div>
-                          <ProgressBar theme={theme} percentage={Math.max(4, account.expenseSharePct)} fillColor={account.color} heightClass="h-2" />
-                          <div className={`flex items-center justify-between text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
+                          <ProgressBar theme={theme} percentage={account.expenseSharePct} fillColor={account.color} heightClass="h-2" />
+                          <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
                             <span className={theme.incomeText}>In +{formatAmount(account.inflow, { signed: false })}</span>
                             <span className={theme.expenseText}>Out -{formatAmount(account.outflow, { signed: false })}</span>
+                            {account.transferNet !== 0 && (
+                              <span className={theme.transferText}>
+                                ⇄ {account.transferNet > 0 ? '+' : '-'}{formatAmount(Math.abs(account.transferNet), { signed: false })}
+                              </span>
+                            )}
                             <span>{account.expenseSharePct}% share</span>
                           </div>
                         </div>
@@ -1737,7 +1749,7 @@ export function InsightsTab({
                           } ${
                             isSelected ? `ring-2 ring-offset-1 ${theme.swatchRing} scale-105` : ''
                           } ${cell.isFuture ? 'cursor-default' : 'cursor-pointer tactile-press'} ${
-                            cell.level >= 3 ? theme.heatmapHighText : theme.textSecondary
+                            cell.level < 3 ? theme.textSecondary : ''
                           }`}
                         >
                           {cell.dayNum}
@@ -1808,10 +1820,10 @@ export function InsightsTab({
                         </div>
 
                         <span
-                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-display font-bold leading-none transition-colors ${
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-display font-bold leading-none transition-colors border ${
                             isSelected
-                              ? `${theme.accentBadge} border ${theme.badgeBorder}`
-                              : theme.textSecondary
+                              ? `${theme.accentBadge} ${theme.badgeBorder}`
+                              : `border-transparent ${theme.textSecondary}`
                           }`}
                         >
                           {day.label}

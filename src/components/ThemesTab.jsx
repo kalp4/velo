@@ -603,124 +603,126 @@ export function ThemesTab({
   return (
     <div className={`flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden ${tabTransitionClass}`}>
       {/* Top Studio Bar */}
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between shrink-0">
-        <div className="flex items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                onPreviewTheme(null);
-                onBackToSettings();
-              }}
-              aria-label="Back to Settings"
-              className={`px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-display font-bold flex items-center gap-1 shrink-0 tactile-press ${theme.pillIdle}`}
-            >
-              <span aria-hidden="true">←</span>
-              <span>Settings</span>
-            </button>
-            <div className="min-w-0 lg:hidden">
-              <h2 className={`text-sm font-display font-bold whitespace-nowrap ${theme.textPrimary}`}>Theme Studio</h2>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 min-w-0">
-            {themeSyncStatus && (
-              <span
-                title={
-                  themeSyncStatus === 'synced'
-                    ? 'Themes and preferences synced across devices'
-                    : themeSyncStatus === 'syncing'
-                    ? 'Syncing theme preferences to cloud'
-                    : themeSyncStatus === 'offline'
-                    ? 'Offline: changes queued locally'
-                    : 'Saved on this device'
-                }
-                aria-label={
-                  themeSyncStatus === 'synced'
-                    ? 'Synced'
-                    : themeSyncStatus === 'syncing'
-                    ? 'Syncing'
-                    : themeSyncStatus === 'offline'
-                    ? 'Offline'
-                    : 'Local'
-                }
-                className={`px-2 py-1 rounded-full text-[10px] font-display font-bold shrink-0 ${theme.well} ${
-                  themeSyncStatus === 'synced'
-                    ? theme.incomeText
-                    : themeSyncStatus === 'syncing'
-                    ? theme.textAccent
-                    : theme.textMuted
-                }`}
+      <div className="space-y-2 shrink-0">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  onPreviewTheme(null);
+                  onBackToSettings();
+                }}
+                aria-label="Back to Settings"
+                className={`px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-display font-bold flex items-center gap-1 shrink-0 tactile-press ${theme.pillIdle}`}
               >
-                {themeSyncStatus === 'synced' ? (
-                  <>
-                    <span aria-hidden="true">☁️</span>
-                    <span className="hidden sm:inline"> Synced</span>
-                  </>
-                ) : themeSyncStatus === 'syncing' ? (
-                  <>
-                    <span aria-hidden="true">☁️</span>
-                    <span className="hidden sm:inline"> Syncing…</span>
-                  </>
-                ) : themeSyncStatus === 'offline' ? (
-                  <>
-                    <span aria-hidden="true">📡</span>
-                    <span className="hidden sm:inline"> Offline</span>
-                  </>
-                ) : (
-                  <>
-                    <span aria-hidden="true">💾</span>
-                    <span className="hidden sm:inline"> Local</span>
-                  </>
-                )}
-              </span>
-            )}
-            <div
-              className={`px-2 sm:px-2.5 py-1 rounded-full flex items-center gap-1.5 text-[11px] font-display font-bold min-w-0 max-w-[140px] sm:max-w-[240px] ${theme.well}`}
-            >
-              <span className="flex items-center -space-x-1 shrink-0" aria-hidden="true">
+                <span aria-hidden="true">←</span>
+                <span>Settings</span>
+              </button>
+              <div className="min-w-0 lg:hidden">
+                <h2 className={`text-sm font-display font-bold whitespace-nowrap ${theme.textPrimary}`}>Theme Studio</h2>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 min-w-0">
+              {themeSyncStatus && (
                 <span
-                  className={`w-2.5 h-2.5 rounded-full border ${theme.badgeBorder}`}
-                  style={{ backgroundColor: theme.canvasHex }}
-                />
-                <span
-                  className={`w-2.5 h-2.5 rounded-full border ${theme.badgeBorder}`}
-                  style={{ backgroundColor: theme.surfaceHex }}
-                />
-                <span
-                  className={`w-2.5 h-2.5 rounded-full border ${theme.badgeBorder}`}
-                  style={{ backgroundColor: theme.accentHex }}
-                />
-              </span>
-              <span className={`truncate ${theme.textPrimary}`}>{theme.displayName}</span>
+                  title={
+                    themeSyncStatus === 'synced'
+                      ? 'Themes and preferences synced across devices'
+                      : themeSyncStatus === 'syncing'
+                      ? 'Syncing theme preferences to cloud'
+                      : themeSyncStatus === 'offline'
+                      ? 'Offline: changes queued locally'
+                      : 'Saved on this device'
+                  }
+                  aria-label={
+                    themeSyncStatus === 'synced'
+                      ? 'Synced'
+                      : themeSyncStatus === 'syncing'
+                      ? 'Syncing'
+                      : themeSyncStatus === 'offline'
+                      ? 'Offline'
+                      : 'Local'
+                  }
+                  className={`px-2 py-1 rounded-full text-[10px] font-display font-bold shrink-0 ${theme.well} ${
+                    themeSyncStatus === 'synced'
+                      ? theme.incomeText
+                      : themeSyncStatus === 'syncing'
+                      ? theme.textAccent
+                      : theme.textMuted
+                  }`}
+                >
+                  {themeSyncStatus === 'synced' ? (
+                    <>
+                      <span aria-hidden="true">☁️</span>
+                      <span className="hidden sm:inline"> Synced</span>
+                    </>
+                  ) : themeSyncStatus === 'syncing' ? (
+                    <>
+                      <span aria-hidden="true">☁️</span>
+                      <span className="hidden sm:inline"> Syncing…</span>
+                    </>
+                  ) : themeSyncStatus === 'offline' ? (
+                    <>
+                      <span aria-hidden="true">📡</span>
+                      <span className="hidden sm:inline"> Offline</span>
+                    </>
+                  ) : (
+                    <>
+                      <span aria-hidden="true">💾</span>
+                      <span className="hidden sm:inline"> Local</span>
+                    </>
+                  )}
+                </span>
+              )}
+              <div
+                className={`px-2 sm:px-2.5 py-1 rounded-full flex items-center gap-1.5 text-[11px] font-display font-bold min-w-0 max-w-[140px] sm:max-w-[240px] ${theme.well}`}
+              >
+                <span className="flex items-center -space-x-1 shrink-0" aria-hidden="true">
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full border ${theme.badgeBorder}`}
+                    style={{ backgroundColor: theme.canvasHex }}
+                  />
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full border ${theme.badgeBorder}`}
+                    style={{ backgroundColor: theme.surfaceHex }}
+                  />
+                  <span
+                    className={`w-2.5 h-2.5 rounded-full border ${theme.badgeBorder}`}
+                    style={{ backgroundColor: theme.accentHex }}
+                  />
+                </span>
+                <span className={`truncate ${theme.textPrimary}`}>{theme.displayName}</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          {studioView === 'gallery' && (
-            <SegmentedControl
-              theme={theme}
-              variant="compact"
-              soundMode="chip"
-              options={MODE_OPTIONS}
-              value={themeMode}
-              onChange={setThemeMode}
-            />
-          )}
-          <div className="flex-1 md:flex-none md:w-[230px]">
-            <SegmentedControl
-              theme={theme}
-              ariaLabel="Theme Studio view"
-              options={STUDIO_VIEWS}
-              value={studioView}
-              onChange={handleStudioViewChange}
-            />
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            {studioView === 'gallery' && (
+              <SegmentedControl
+                theme={theme}
+                variant="compact"
+                soundMode="chip"
+                options={MODE_OPTIONS}
+                value={themeMode}
+                onChange={setThemeMode}
+              />
+            )}
+            <div className="flex-1 md:flex-none md:w-[230px]">
+              <SegmentedControl
+                theme={theme}
+                ariaLabel="Theme Studio view"
+                options={STUDIO_VIEWS}
+                value={studioView}
+                onChange={handleStudioViewChange}
+              />
+            </div>
           </div>
         </div>
 
         {onChangeSurfaceStyle && (
-          <div className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 shrink-0 ${theme.cardSubtle}`}>
+          <div className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 ${theme.cardSubtle}`}>
             <div className="min-w-0">
               <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Button Style</p>
               <p className={`text-[10.5px] font-medium truncate ${theme.textMuted}`}>
@@ -748,7 +750,7 @@ export function ThemesTab({
         >
           {/* Quick Filter & Dual-Mode Info Strip */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar py-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar pt-0.5 pb-1.5">
               {GALLERY_FILTERS.map((filter) => (
                 <SelectionChip
                   key={filter.id}

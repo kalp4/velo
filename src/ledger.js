@@ -2,6 +2,10 @@ import { getTransferReceiveAmount, roundMoney } from './analytics.js';
 
 const MAX_CAS_RETRIES = 4;
 
+function roundLedgerMoney(value) {
+  return roundMoney(value, 3);
+}
+
 function isAtomicRpcEnabled(options) {
   if (typeof options?.atomicRpc === 'boolean') return options.atomicRpc;
   try {
@@ -21,17 +25,17 @@ export function newEntryId() {
 }
 
 export function walletChanges(transaction) {
-  const amount = Number(transaction.amount);
+  const amount = Number(transaction.amount) || 0;
   const byAccount = new Map();
 
   if (transaction.wallet_id) {
     const firstDelta = transaction.type === 'income' ? amount : -amount;
-    byAccount.set(transaction.wallet_id, firstDelta);
+    byAccount.set(transaction.wallet_id, roundLedgerMoney(firstDelta));
   }
   if (transaction.type === 'transfer' && transaction.to_wallet_id) {
     const receiveAmount = getTransferReceiveAmount(transaction);
     const prev = byAccount.get(transaction.to_wallet_id) || 0;
-    const next = roundMoney(prev + receiveAmount);
+    const next = roundLedgerMoney(prev + receiveAmount);
     if (next === 0) byAccount.delete(transaction.to_wallet_id);
     else byAccount.set(transaction.to_wallet_id, next);
   }
@@ -42,7 +46,7 @@ export function walletChanges(transaction) {
 export function applyChanges(wallets, deltas) {
   return wallets.map((wallet) => {
     const delta = deltas.get(wallet.id);
-    return delta ? { ...wallet, balance: roundMoney(Number(wallet.balance) + delta) } : wallet;
+    return delta ? { ...wallet, balance: roundLedgerMoney(Number(wallet.balance) + delta) } : wallet;
   });
 }
 
@@ -85,7 +89,7 @@ export function withPendingEntries(wallets, transactions, queue) {
 
   for (const { payload } of pendingItems) {
     for (const [accountId, delta] of walletChanges(payload)) {
-      pendingDeltas.set(accountId, (pendingDeltas.get(accountId) || 0) + delta);
+      pendingDeltas.set(accountId, roundLedgerMoney((pendingDeltas.get(accountId) || 0) + delta));
     }
   }
 
@@ -129,7 +133,7 @@ async function commitBalanceUpdates(
     if (atomicRpc && typeof db.rpc === 'function') {
       const { error } = await db.rpc('ledger_adjust_wallet_balance', {
         p_wallet_id: accountId,
-        p_delta: roundMoney(delta)
+        p_delta: roundLedgerMoney(delta)
       });
       if (error) throw error;
       onAccountApplied?.(accountId);
@@ -140,7 +144,7 @@ async function commitBalanceUpdates(
     let applied = false;
 
     for (let attempt = 0; attempt <= MAX_CAS_RETRIES; attempt++) {
-      const targetBalance = roundMoney(Number(previousBalance) + delta);
+      const targetBalance = roundLedgerMoney(Number(previousBalance) + delta);
       const result = await executeBalanceCas(db, accountId, previousBalance, targetBalance);
       if (result.error) throw result.error;
 
@@ -153,7 +157,7 @@ async function commitBalanceUpdates(
       // Zero rows matched previousBalance: verify whether a DB insert trigger already updated or a concurrent writer collided.
       const freshBalances = await readBalances(db, [[accountId, delta]]);
       const currentBalance = freshBalances[accountId];
-      if (allowTriggerNoop && roundMoney(currentBalance) === targetBalance) {
+      if (allowTriggerNoop && roundLedgerMoney(currentBalance) === targetBalance) {
         applied = true;
         break;
       }

@@ -26,8 +26,12 @@ const SLIDING_WINDOWS = {
   '90d': { offsetDays: 89, label: 'Last 90 Days', daysCount: 90 }
 };
 
-export function roundMoney(value) {
-  return Math.round((Number(value) || 0) * 100) / 100;
+export function roundMoney(value, decimals = 2) {
+  const num = Number(value) || 0;
+  const factor = 10 ** decimals;
+  const sign = num < 0 ? -1 : 1;
+  const rounded = (sign * Math.round((Math.abs(num) + Number.EPSILON) * factor)) / factor;
+  return rounded === 0 ? 0 : rounded;
 }
 
 export function isSettlementTx(tx) {
@@ -42,18 +46,19 @@ export function isSplitExpense(tx) {
   return Number.isFinite(amount) && Number.isFinite(share) && share >= 0 && share < amount;
 }
 
-export function getPersonalExpenseAmount(tx) {
+export function getPersonalExpenseAmount(tx, decimals = 3) {
   if (tx?.type !== 'expense') return 0;
   const amount = Math.max(0, Number(tx.amount) || 0);
   if (tx.my_share !== null && tx.my_share !== undefined && tx.my_share !== '') {
     const share = Number(tx.my_share);
-    if (Number.isFinite(share)) return roundMoney(Math.max(0, Math.min(amount, share)));
+    if (Number.isFinite(share)) return roundMoney(Math.max(0, Math.min(amount, share)), decimals);
   }
-  return roundMoney(amount);
+  return roundMoney(amount, decimals);
 }
 
-export function computeSplitShareFromPreset(amount, splitState) {
-  const total = roundMoney(amount);
+export function computeSplitShareFromPreset(amount, splitState, currencyCode = null) {
+  const decimals = currencyCode ? getCurrencyMeta(currencyCode).decimals : 2;
+  const total = roundMoney(amount, decimals);
   if (!splitState?.enabled || total <= 0) {
     return { isSplit: false, myShare: total, owed: 0, invalid: false };
   }
@@ -68,19 +73,19 @@ export function computeSplitShareFromPreset(amount, splitState) {
       return { isSplit: false, myShare: total, owed: 0, invalid: true };
     }
     const parsed = Number(raw);
-    const rounded = roundMoney(parsed);
+    const rounded = roundMoney(parsed, decimals);
     const invalid = !Number.isFinite(parsed) || rounded < 0 || rounded >= total;
     return {
       isSplit: !invalid && rounded < total,
       myShare: invalid ? total : rounded,
-      owed: invalid ? 0 : roundMoney(total - rounded),
+      owed: invalid ? 0 : roundMoney(total - rounded, decimals),
       invalid
     };
   }
 
   const divisor = Math.max(2, Math.min(99, Math.floor(Number(splitState.divisor) || 2)));
-  const myShare = roundMoney(total / divisor);
-  const owed = roundMoney(Math.max(0, total - myShare));
+  const myShare = roundMoney(total / divisor, decimals);
+  const owed = roundMoney(Math.max(0, total - myShare), decimals);
   return {
     isSplit: myShare < total && owed > 0,
     myShare,
@@ -114,13 +119,14 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
       const settlementCurr = normalizeCurrencyCode(tx.currency || walletCurrencyById.get(tx.wallet_id), baseCurrency);
       if (settlementCurr !== parentCurr) continue;
     }
-    const amount = roundMoney(Number(tx.amount) || 0);
+    const settleDecimals = parentCurr ? getCurrencyMeta(parentCurr).decimals : 3;
+    const amount = roundMoney(Number(tx.amount) || 0, settleDecimals);
     let bucket = settlementsByParentId.get(parentId);
     if (!bucket) {
       bucket = { totalSettled: 0, items: [] };
       settlementsByParentId.set(parentId, bucket);
     }
-    bucket.totalSettled = roundMoney(bucket.totalSettled + amount);
+    bucket.totalSettled = roundMoney(bucket.totalSettled + amount, settleDecimals);
     bucket.items.push(tx);
   }
 
@@ -136,12 +142,13 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
   for (const tx of transactions) {
     if (!isSplitExpense(tx)) continue;
     const txCurrency = normalizeCurrencyCode(tx.currency || walletCurrencyById.get(tx.wallet_id), baseCurrency);
-    const totalPaid = roundMoney(Number(tx.amount) || 0);
-    const myShare = getPersonalExpenseAmount(tx);
-    const originalOwed = roundMoney(Math.max(0, totalPaid - myShare));
+    const txDecimals = getCurrencyMeta(txCurrency).decimals;
+    const totalPaid = roundMoney(Number(tx.amount) || 0, txDecimals);
+    const myShare = getPersonalExpenseAmount(tx, txDecimals);
+    const originalOwed = roundMoney(Math.max(0, totalPaid - myShare), txDecimals);
     const bucket = settlementsByParentId.get(tx.id);
-    const settledAmount = roundMoney(bucket?.totalSettled || 0);
-    const pendingOwed = roundMoney(Math.max(0, originalOwed - settledAmount));
+    const settledAmount = roundMoney(bucket?.totalSettled || 0, txDecimals);
+    const pendingOwed = roundMoney(Math.max(0, originalOwed - settledAmount), txDecimals);
     const isSettled = pendingOwed <= 0;
     const splitWith = parseSplitWithTag(tx.note).splitWith;
 
@@ -169,22 +176,22 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
         };
         personBuckets.set(personKey, pBucket);
       }
-      pBucket.totalOwed = roundMoney(pBucket.totalOwed + originalOwed);
-      pBucket.settledAmount = roundMoney(pBucket.settledAmount + Math.min(originalOwed, settledAmount));
+      pBucket.totalOwed = roundMoney(pBucket.totalOwed + originalOwed, 3);
+      pBucket.settledAmount = roundMoney(pBucket.settledAmount + Math.min(originalOwed, settledAmount), 3);
       pBucket.totalCount += 1;
       let cEntry = pBucket._currencyMap.get(txCurrency);
       if (!cEntry) {
         cEntry = { currency: txCurrency, totalOwed: 0, settledAmount: 0, pendingOwed: 0, pendingTxIds: [] };
         pBucket._currencyMap.set(txCurrency, cEntry);
       }
-      cEntry.totalOwed = roundMoney(cEntry.totalOwed + originalOwed);
-      cEntry.settledAmount = roundMoney(cEntry.settledAmount + Math.min(originalOwed, settledAmount));
+      cEntry.totalOwed = roundMoney(cEntry.totalOwed + originalOwed, txDecimals);
+      cEntry.settledAmount = roundMoney(cEntry.settledAmount + Math.min(originalOwed, settledAmount), txDecimals);
 
       if (pendingOwed > 0) {
-        pBucket.pendingOwed = roundMoney(pBucket.pendingOwed + pendingOwed);
+        pBucket.pendingOwed = roundMoney(pBucket.pendingOwed + pendingOwed, 3);
         pBucket.pendingCount += 1;
         pBucket.pendingTxIds.push(tx.id);
-        cEntry.pendingOwed = roundMoney(cEntry.pendingOwed + pendingOwed);
+        cEntry.pendingOwed = roundMoney(cEntry.pendingOwed + pendingOwed, txDecimals);
         cEntry.pendingTxIds.push(tx.id);
         if (!pBucket.pendingTxIdsByCurrency[txCurrency]) pBucket.pendingTxIdsByCurrency[txCurrency] = [];
         pBucket.pendingTxIdsByCurrency[txCurrency].push(tx.id);
@@ -192,11 +199,11 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
     }
 
     if (pendingOwed > 0) {
-      totalPendingOwed = roundMoney(totalPendingOwed + pendingOwed);
+      totalPendingOwed = roundMoney(totalPendingOwed + pendingOwed, 3);
       pendingSplitCount += 1;
       pendingTotalByCurrencyMap.set(
         txCurrency,
-        roundMoney((pendingTotalByCurrencyMap.get(txCurrency) || 0) + pendingOwed)
+        roundMoney((pendingTotalByCurrencyMap.get(txCurrency) || 0) + pendingOwed, txDecimals)
       );
     }
 
@@ -783,6 +790,7 @@ export function computeAnalytics({
         symbol: meta.symbol,
         flag: meta.flag,
         name: meta.name,
+        decimals: meta.decimals,
         balance: 0,
         spend: 0,
         income: 0
@@ -794,7 +802,7 @@ export function computeAnalytics({
 
   for (const w of wallets) {
     const entry = ensureCurrencyEntry(getWalletCurrency(w));
-    entry.balance = roundMoney(entry.balance + (Number(w?.balance) || 0));
+    entry.balance = roundMoney(entry.balance + (Number(w?.balance) || 0), entry.decimals);
   }
 
   for (let i = 0; i < transactions.length; i++) {
@@ -806,9 +814,9 @@ export function computeAnalytics({
     const code = getTxCurrency(tx);
     const entry = ensureCurrencyEntry(code);
     if (tx.type === 'expense') {
-      entry.spend = roundMoney(entry.spend + getPersonalExpenseAmount(tx));
+      entry.spend = roundMoney(entry.spend + getPersonalExpenseAmount(tx, entry.decimals), entry.decimals);
     } else if (tx.type === 'income' && !isSettlementTx(tx)) {
-      entry.income = roundMoney(entry.income + (Number(tx.amount) || 0));
+      entry.income = roundMoney(entry.income + (Number(tx.amount) || 0), entry.decimals);
     }
   }
 
@@ -832,6 +840,8 @@ export function computeAnalytics({
         baseHomeCurrency;
 
   const activeCurrencyMeta = getCurrencyMeta(activeCurrency);
+  const activeDecimals = activeCurrencyMeta.decimals;
+  const homeDecimals = getCurrencyMeta(baseHomeCurrency).decimals;
   const currencyFilteredWallets = wallets.filter((w) => getWalletCurrency(w) === activeCurrency);
 
   const filteredTx = [];
@@ -933,7 +943,7 @@ export function computeAnalytics({
     if (isExpense && personalAmount > 0 && txCurrency === baseHomeCurrency && txDate.getMonth() === currentMonth && txDate.getFullYear() === currentYear) {
       const cat = getResolved().category;
       const key = cat?.id || tx.category_id;
-      if (key) homeMonthCatTotals[key] = roundMoney((homeMonthCatTotals[key] || 0) + personalAmount);
+      if (key) homeMonthCatTotals[key] = roundMoney((homeMonthCatTotals[key] || 0) + personalAmount, homeDecimals);
     }
 
     if (txCurrency !== activeCurrency && !isTransferInCurrency) continue;
@@ -969,7 +979,7 @@ export function computeAnalytics({
       currentMonthTotalExpense += personalAmount;
       const cat = getResolved().category;
       const key = cat?.id || tx.category_id;
-      if (key) currentMonthCatTotals[key] = roundMoney((currentMonthCatTotals[key] || 0) + personalAmount);
+      if (key) currentMonthCatTotals[key] = roundMoney((currentMonthCatTotals[key] || 0) + personalAmount, activeDecimals);
     }
 
     // Active period filter
@@ -1017,7 +1027,7 @@ export function computeAnalytics({
     if (tx.wallet_id) ensureWalletFlow(tx.wallet_id).outflow += rawAmount;
 
     if (isSplitExpense(tx)) {
-      owedCreatedInPeriod += roundMoney(Math.max(0, rawAmount - personalAmount));
+      owedCreatedInPeriod += roundMoney(Math.max(0, rawAmount - personalAmount), activeDecimals);
     }
 
     // Exclude 100%-reimbursable expenses (my_share === 0) from personal spend averages and active spend days.
@@ -1120,13 +1130,13 @@ export function computeAnalytics({
     effectiveDays = Math.max(1, endDayIdx - startDayIdx + 1);
   }
 
-  totalExpense = roundMoney(totalExpense);
-  grossOutflow = roundMoney(grossOutflow);
-  totalIncome = roundMoney(totalIncome);
-  totalSettledInPeriod = roundMoney(totalSettledInPeriod);
-  owedCreatedInPeriod = roundMoney(owedCreatedInPeriod);
-  transferVolume = roundMoney(transferVolume);
-  currentMonthTotalExpense = roundMoney(currentMonthTotalExpense);
+  totalExpense = roundMoney(totalExpense, activeDecimals);
+  grossOutflow = roundMoney(grossOutflow, activeDecimals);
+  totalIncome = roundMoney(totalIncome, activeDecimals);
+  totalSettledInPeriod = roundMoney(totalSettledInPeriod, activeDecimals);
+  owedCreatedInPeriod = roundMoney(owedCreatedInPeriod, activeDecimals);
+  transferVolume = roundMoney(transferVolume, activeDecimals);
+  currentMonthTotalExpense = roundMoney(currentMonthTotalExpense, activeDecimals);
 
   let expenseDeltaPct = null;
   let incomeDeltaPct = null;
@@ -1134,9 +1144,9 @@ export function computeAnalytics({
   if (previousWindow) {
     if (prevPeriodExpense > 0) expenseDeltaPct = Math.round(((totalExpense - prevPeriodExpense) / prevPeriodExpense) * 100);
     if (prevPeriodIncome > 0) incomeDeltaPct = Math.round(((totalIncome - prevPeriodIncome) / prevPeriodIncome) * 100);
-    prevPeriodExpense = roundMoney(prevPeriodExpense);
-    prevPeriodIncome = roundMoney(prevPeriodIncome);
-    netFlowDelta = roundMoney((totalIncome - totalExpense) - (prevPeriodIncome - prevPeriodExpense));
+    prevPeriodExpense = roundMoney(prevPeriodExpense, activeDecimals);
+    prevPeriodIncome = roundMoney(prevPeriodIncome, activeDecimals);
+    netFlowDelta = roundMoney((totalIncome - totalExpense) - (prevPeriodIncome - prevPeriodExpense), activeDecimals);
   }
 
   const dailyAvgExpense = totalExpense / Math.max(1, effectiveDays);
@@ -1144,7 +1154,8 @@ export function computeAnalytics({
   const savingsRate = totalIncome > 0 ? Math.round(((totalIncome - totalExpense) / totalIncome) * 100) : null;
 
   const totalLiquidBalance = roundMoney(
-    currencyFilteredWallets.reduce((sum, w) => sum + (Number(w?.balance) || 0), 0)
+    currencyFilteredWallets.reduce((sum, w) => sum + (Number(w?.balance) || 0), 0),
+    activeDecimals
   );
   const cashRunwayDays = dailyAvgExpense > 0 && totalLiquidBalance > 0 ? Math.round(totalLiquidBalance / dailyAvgExpense) : null;
 
@@ -1253,11 +1264,11 @@ export function computeAnalytics({
   const categoryBreakdown = Object.keys(categoryTotals)
     .map((categoryId, index) => {
       const cat = categoryById.get(categoryId);
-      const amount = roundMoney(categoryTotals[categoryId]);
-      const prevAmount = roundMoney(prevCategoryTotals[categoryId] || 0);
+      const amount = roundMoney(categoryTotals[categoryId], activeDecimals);
+      const prevAmount = roundMoney(prevCategoryTotals[categoryId] || 0, activeDecimals);
       const count = categoryCounts[categoryId] || 0;
       const budget = Number(cat?.monthly_budget) || 0;
-      const currentSpent = roundMoney(currentMonthCatTotals[categoryId] || 0);
+      const currentSpent = roundMoney(currentMonthCatTotals[categoryId] || 0, activeDecimals);
       const topItems = [...(categoryTopTx[categoryId] || [])]
         .sort((a, b) => getPersonalExpenseAmount(b) - getPersonalExpenseAmount(a))
         .slice(0, 4);
@@ -1267,7 +1278,7 @@ export function computeAnalytics({
         icon: cat?.icon || '💸',
         amount,
         prevAmount,
-        deltaAmount: previousWindow ? roundMoney(amount - prevAmount) : null,
+        deltaAmount: previousWindow ? roundMoney(amount - prevAmount, activeDecimals) : null,
         deltaPct: previousWindow && prevAmount > 0 ? Math.round(((amount - prevAmount) / prevAmount) * 100) : null,
         count,
         avgTicket: count > 0 ? Math.round(amount / count) : 0,
@@ -1286,9 +1297,9 @@ export function computeAnalytics({
     ? categories
         .filter((cat) => cat.type === 'expense' && Number(cat.monthly_budget) > 0)
         .map((cat, index) => {
-          const spent = roundMoney(currentMonthCatTotals[cat.id] || 0);
+          const spent = roundMoney(currentMonthCatTotals[cat.id] || 0, activeDecimals);
           const limit = Number(cat.monthly_budget);
-          const remaining = Math.max(0, roundMoney(limit - spent));
+          const remaining = Math.max(0, roundMoney(limit - spent, activeDecimals));
           const pct = Math.round((spent / limit) * 100);
           const paceStatus =
             pct > 100 ? 'over' : pct > monthElapsedPct + 15 ? 'fast' : pct >= 80 ? 'watch' : 'on_track';
@@ -1299,9 +1310,9 @@ export function computeAnalytics({
             spent,
             limit,
             remaining,
-            overBy: Math.max(0, roundMoney(spent - limit)),
+            overBy: Math.max(0, roundMoney(spent - limit, activeDecimals)),
             pct,
-            safeDailyLimit: roundMoney(remaining / remainingDaysInMonth),
+            safeDailyLimit: roundMoney(remaining / remainingDaysInMonth, activeDecimals),
             paceStatus,
             color: getCategoryAccentColor(cat, index)
           };
@@ -1309,15 +1320,15 @@ export function computeAnalytics({
         .sort((a, b) => b.pct - a.pct)
     : [];
 
-  const totalBudgetLimit = roundMoney(budgetedCategories.reduce((sum, item) => sum + item.limit, 0));
-  const totalBudgetSpent = roundMoney(budgetedCategories.reduce((sum, item) => sum + item.spent, 0));
+  const totalBudgetLimit = roundMoney(budgetedCategories.reduce((sum, item) => sum + item.limit, 0), activeDecimals);
+  const totalBudgetSpent = roundMoney(budgetedCategories.reduce((sum, item) => sum + item.spent, 0), activeDecimals);
   const currentMonthSafeDaily =
-    totalBudgetLimit > 0 ? roundMoney(Math.max(0, totalBudgetLimit - totalBudgetSpent) / remainingDaysInMonth) : null;
+    totalBudgetLimit > 0 ? roundMoney(Math.max(0, totalBudgetLimit - totalBudgetSpent) / remainingDaysInMonth, activeDecimals) : null;
 
   const walletBreakdown = Object.keys(walletTotals)
     .map((accountId, index) => {
       const account = walletById.get(accountId);
-      const amount = roundMoney(walletTotals[accountId]);
+      const amount = roundMoney(walletTotals[accountId], activeDecimals);
       return {
         id: accountId,
         name: account?.name || 'Account',
@@ -1332,18 +1343,18 @@ export function computeAnalytics({
   const walletCashflow = Object.entries(walletFlows)
     .map(([accountId, flow], index) => {
       const account = walletById.get(accountId);
-      const totalIn = roundMoney(flow.regularInflow + flow.settlementInflow + flow.transferIn);
-      const totalOut = roundMoney(flow.outflow + flow.transferOut);
+      const totalIn = roundMoney(flow.regularInflow + flow.settlementInflow + flow.transferIn, activeDecimals);
+      const totalOut = roundMoney(flow.outflow + flow.transferOut, activeDecimals);
       return {
         id: accountId,
         name: account?.name || 'Account',
         icon: account?.icon || '💳',
         color: account?.color || WALLET_COLORS[index % WALLET_COLORS.length],
-        outflow: roundMoney(flow.outflow),
-        personalSpend: roundMoney(flow.personalSpend),
-        inflow: roundMoney(flow.regularInflow + flow.settlementInflow),
-        transferNet: roundMoney(flow.transferIn - flow.transferOut),
-        net: roundMoney(totalIn - totalOut),
+        outflow: roundMoney(flow.outflow, activeDecimals),
+        personalSpend: roundMoney(flow.personalSpend, activeDecimals),
+        inflow: roundMoney(flow.regularInflow + flow.settlementInflow, activeDecimals),
+        transferNet: roundMoney(flow.transferIn - flow.transferOut, activeDecimals),
+        net: roundMoney(totalIn - totalOut, activeDecimals),
         expenseSharePct: totalExpense > 0 ? Math.round((flow.personalSpend / totalExpense) * 100) : 0
       };
     })
@@ -1353,7 +1364,7 @@ export function computeAnalytics({
   const incomeBreakdown = Object.keys(incomeCatTotals)
     .map((categoryId, index) => {
       const cat = categoryById.get(categoryId);
-      const amount = roundMoney(incomeCatTotals[categoryId]);
+      const amount = roundMoney(incomeCatTotals[categoryId], activeDecimals);
       return {
         id: categoryId,
         name: cat?.name || 'Other Income',
@@ -1452,7 +1463,7 @@ export function computeAnalytics({
     totalIncome,
     totalSettledInPeriod,
     owedCreatedInPeriod,
-    netFlow: roundMoney(totalIncome - totalExpense),
+    netFlow: roundMoney(totalIncome - totalExpense, activeDecimals),
     netFlowDelta,
     prevPeriodExpense,
     prevPeriodIncome,
