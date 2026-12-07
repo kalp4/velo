@@ -273,6 +273,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   );
 
   const activeSyncItemRef = useRef(null);
+  const resolvedTempIdsRef = useRef(new Map());
   const syncInFlightRef = useRef(false);
   const flushingQueueRef = useRef(null);
   const dataVersionRef = useRef(0);
@@ -891,6 +892,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                 .in('id', nextItem.relinkSettlementIds);
             } catch {}
           }
+          resolvedTempIdsRef.current.set(nextItem.tempId, persisted);
           mutateOfflineQueue((items) => items.filter((item) => item.tempId !== nextItem.tempId));
           dataVersionRef.current++;
           setTransactions((prev) =>
@@ -900,6 +902,12 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
               return tx;
             })
           );
+          setEditingTransaction((prev) => {
+            if (!prev) return prev;
+            if (prev.id === nextItem.tempId) return persisted;
+            if (prev.split_parent_id === nextItem.tempId) return { ...prev, split_parent_id: persisted.id };
+            return prev;
+          });
         } catch (error) {
           firstError ||= error;
           const entry = queueRef.current.find((item) => item.tempId === nextItem.tempId) || nextItem;
@@ -1652,25 +1660,39 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   };
 
   const deleteTransaction = async (id) => {
-    const target = transactions.find((tx) => tx.id === id);
+    const resolvedPersisted = String(id).startsWith('temp-') ? resolvedTempIdsRef.current.get(id) : null;
+    const effectiveId = resolvedPersisted?.id || id;
+    const target =
+      transactions.find((tx) => tx.id === effectiveId) ||
+      transactions.find((tx) => tx.id === id) ||
+      resolvedPersisted;
     if (!target) return;
+
     const reversalDeltas = new Map(walletChanges(target).map(([k, v]) => [k, -v]));
-    const draft = String(id).startsWith('temp-') ? assertEditableDraft(id) : null;
-    const linkedSettlementIds = transactions.filter((tx) => tx.split_parent_id === id).map((tx) => tx.id);
+    const linkedSettlementIds = transactions
+      .filter((tx) => tx.split_parent_id === id || tx.split_parent_id === effectiveId)
+      .map((tx) => tx.id);
 
+    let deletedDraft = null;
     let balancesSynced = true;
-    if (draft) {
-      mutateOfflineQueue((items) => items.filter((item) => item.tempId !== id));
-    } else {
-      balancesSynced = await withUserLedgerLock(() =>
-        writeTransactionChange(supabase, reversalDeltas, () => supabase.from('transactions').delete().eq('id', id))
-      );
-    }
+    await withUserLedgerLock(async () => {
+      const justSynced = String(id).startsWith('temp-') ? resolvedTempIdsRef.current.get(id) : null;
+      const dbTargetId = justSynced?.id || (String(id).startsWith('temp-') ? null : id);
+      if (!dbTargetId) {
+        deletedDraft = assertEditableDraft(id);
+        mutateOfflineQueue((items) => items.filter((item) => item.tempId !== id));
+      } else {
+        balancesSynced = await writeTransactionChange(supabase, reversalDeltas, () =>
+          supabase.from('transactions').delete().eq('id', dbTargetId)
+        );
+      }
+    });
 
+    const removedIds = new Set([id, effectiveId]);
     setTransactions((prev) =>
       prev
-        .filter((tx) => tx.id !== id)
-        .map((tx) => (tx.split_parent_id === id ? { ...tx, split_parent_id: null } : tx))
+        .filter((tx) => !removedIds.has(tx.id))
+        .map((tx) => (removedIds.has(tx.split_parent_id) ? { ...tx, split_parent_id: null } : tx))
     );
     if (balancesSynced) {
       setAccounts((prev) => applyChanges(prev, reversalDeltas));
@@ -1690,9 +1712,10 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       undone = true;
       setToast(null);
       runMutation(async () => {
-        const { pendingSync: _pending, id: _oldId, ...fields } = target;
-        const payload = { ...fields, id: draft?.payload?.id || newEntryId() };
-        const tempId = draft?.tempId || `temp-${payload.id}`;
+        const { pendingSync: _pending, id: _oldId, ...rawFields } = target;
+        if (!txHasToAmountColumnRef.current) delete rawFields.to_amount;
+        const payload = { ...rawFields, id: deletedDraft?.payload?.id || newEntryId() };
+        const tempId = deletedDraft?.tempId || `temp-${payload.id}`;
         const relinkIds = linkedSettlementIds.length > 0 ? [...linkedSettlementIds] : undefined;
         try {
           mutateOfflineQueue((items) => [
@@ -1725,7 +1748,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   };
 
   const openEditTransactionModal = (tx) => {
-    if (queueRef.current.some((item) => item.payload.id === tx.id)) {
+    if (activeSyncItemRef.current === tx.id || queueRef.current.some((item) => item.payload.id === tx.id)) {
       showToast('Transaction is currently syncing. Retry once complete.');
       return;
     }
@@ -2343,7 +2366,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const nextTx = {
       ...originalTx,
       ...updatedFields,
-      ...(isCrossTransfer ? { to_amount: nextReceiveAmt } : { to_amount: null })
+      ...(txHasToAmountColumnRef.current ? { to_amount: isCrossTransfer ? nextReceiveAmt : null } : {})
     };
     const balanceDeltas = new Map(walletChanges(originalTx).map(([id, amount]) => [id, -amount]));
     for (const [id, amount] of walletChanges(nextTx)) {
@@ -2351,18 +2374,22 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     }
 
     let balancesSynced = true;
-    if (String(originalTx.id).startsWith('temp-')) {
-      assertEditableDraft(originalTx.id);
-      mutateOfflineQueue((items) =>
-        items.map((item) => (item.tempId === originalTx.id ? { ...item, payload: { ...item.payload, ...updatedFields } } : item))
-      );
-    } else {
-      balancesSynced = await withUserLedgerLock(() =>
-        writeTransactionChange(supabase, balanceDeltas, () =>
-          supabase.from('transactions').update(updatedFields).eq('id', originalTx.id)
-        )
-      );
-    }
+    await withUserLedgerLock(async () => {
+      const justSynced = String(originalTx.id).startsWith('temp-')
+        ? resolvedTempIdsRef.current.get(originalTx.id)
+        : null;
+      const dbTargetId = justSynced?.id || (String(originalTx.id).startsWith('temp-') ? null : originalTx.id);
+      if (!dbTargetId) {
+        assertEditableDraft(originalTx.id);
+        mutateOfflineQueue((items) =>
+          items.map((item) => (item.tempId === originalTx.id ? { ...item, payload: { ...item.payload, ...updatedFields } } : item))
+        );
+      } else {
+        balancesSynced = await writeTransactionChange(supabase, balanceDeltas, () =>
+          supabase.from('transactions').update(updatedFields).eq('id', dbTargetId)
+        );
+      }
+    });
 
     if (balancesSynced) {
       setAccounts((prev) => applyChanges(prev, balanceDeltas));
@@ -2888,7 +2915,15 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   );
   const amountFontSizeClass = useMemo(() => {
     const length = formattedDisplayAmount.length + Math.max(0, activeKeypadSymbolLen - 1);
-    return length > 11 ? 'text-[26px]' : length > 9 ? 'text-[30px]' : length > 7 ? 'text-[34px]' : 'text-[42px]';
+    return length > 14
+      ? 'text-[22px]'
+      : length > 11
+      ? 'text-[26px]'
+      : length > 9
+      ? 'text-[30px]'
+      : length > 7
+      ? 'text-[34px]'
+      : 'text-[42px]';
   }, [formattedDisplayAmount, activeKeypadSymbolLen]);
 
   if ((isAuthChecking && !session) || (isLoggingIn && !session)) {
@@ -3137,14 +3172,14 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           <div
             role="status"
             aria-live="polite"
-            className={`fixed lg:absolute left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top,0px)+54px)] lg:top-3 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2 rounded-full text-xs font-display font-bold flex items-center gap-3 animate-tab ${theme.toastBg}`}
+            className={`fixed lg:absolute left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top,0px)+88px)] md:top-[calc(env(safe-area-inset-top,0px)+106px)] lg:top-3 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2 rounded-full text-xs font-display font-bold flex items-center gap-3 animate-tab ${theme.toastBg}`}
           >
-            <span className="truncate">{toast.message}</span>
+            <span className="min-w-0 flex-1 truncate">{toast.message}</span>
             {toast.onUndo && (
               <button
                 type="button"
                 onClick={toast.onUndo}
-                className={`px-2.5 py-0.5 rounded-full font-bold text-[11px] tactile-press ${theme.toastUndoBtn}`}
+                className={`px-2.5 py-0.5 rounded-full font-bold text-[11px] shrink-0 tactile-press ${theme.toastUndoBtn}`}
               >
                 Undo
               </button>

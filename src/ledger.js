@@ -173,14 +173,14 @@ async function commitBalanceUpdates(
 
 export async function writeTransactionChange(db, changes, executeMutation, options = {}) {
   const atomicRpc = isAtomicRpcEnabled(options);
-  const nonZeroDeltas = [...changes].filter(([, delta]) => delta);
+  const nonZeroDeltas = [...changes].filter(([, delta]) => roundLedgerMoney(delta) !== 0);
   const balancesBefore = atomicRpc ? {} : await readBalances(db, nonZeroDeltas);
   const { error } = await executeMutation().select('id').single();
   if (error) throw error;
 
   try {
     await commitBalanceUpdates(db, balancesBefore, nonZeroDeltas, null, {
-      allowTriggerNoop: false,
+      allowTriggerNoop: true,
       atomicRpc
     });
     return true;
@@ -194,7 +194,7 @@ export async function writeTransactionChange(db, changes, executeMutation, optio
 export async function sendQueuedEntry(db, entry, checkpoint, options = {}) {
   const atomicRpc = isAtomicRpcEnabled(options);
   const payload = { ...entry.payload, id: entry.payload.id || newEntryId() };
-  const deltas = walletChanges(payload);
+  const deltas = walletChanges(payload).filter(([, delta]) => roundLedgerMoney(delta) !== 0);
   let balancesBefore = entry.balancesBefore;
 
   if (!balancesBefore && !atomicRpc) {

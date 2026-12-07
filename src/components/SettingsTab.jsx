@@ -59,11 +59,11 @@ export function SettingsTab({
 
   const renderSessionCard = (visibilityClass) => (
     <div className={`p-3.5 rounded-3xl ${visibilityClass} items-center justify-between gap-2 ${theme.card}`}>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className={`text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textMuted}`}>
           Signed In As
         </p>
-        <p className={`text-xs font-semibold truncate max-w-[180px] ${theme.textPrimary}`}>
+        <p className={`text-xs font-semibold truncate w-full ${theme.textPrimary}`}>
           {session?.user?.email}
         </p>
       </div>
@@ -143,10 +143,10 @@ export function SettingsTab({
           </div>
         </div>
 
-        <div className={`pt-2.5 border-t border-dashed flex items-center justify-between ${theme.divider}`}>
-          <div>
+        <div className={`pt-2.5 border-t border-dashed flex items-center justify-between gap-2 ${theme.divider}`}>
+          <div className="min-w-0">
             <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Sound Effects</p>
-            <p className={`text-[11px] font-medium ${theme.textMuted}`}>Tactile keypad &amp; feedback audio</p>
+            <p className={`text-[11px] font-medium truncate ${theme.textMuted}`}>Tactile keypad &amp; feedback audio</p>
           </div>
           <SegmentedControl
             theme={theme}
@@ -204,8 +204,8 @@ export function SettingsTab({
 
       <div className={`space-y-3 ${settingsSection === 'shortcut' ? 'block animate-tab-left' : 'hidden lg:block'}`}>
           <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
                 <h3 className={`text-xs font-display font-bold ${theme.textPrimary}`}>iOS Shortcut Installer</h3>
                 <p className={`text-[11px] font-medium ${theme.textMuted}`}>
                   Log directly via Action Button, Lock Screen, Control Center, or Siri
@@ -334,7 +334,7 @@ export function SettingsTab({
                     <button
                       type="button"
                       onClick={() => onOpenEditCategory(category)}
-                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer tactile-press"
+                      className="flex items-center gap-2.5 min-w-[140px] flex-1 text-left cursor-pointer tactile-press"
                     >
                       <span
                         className={`w-8 h-8 rounded-2xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}

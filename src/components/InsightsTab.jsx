@@ -473,22 +473,22 @@ export function InsightsTab({
                       return next;
                     });
                   }}
-                  className={`px-3 py-1 rounded-full text-[11px] font-display font-bold tabular-nums flex items-center gap-1.5 shrink-0 border tactile-press ${
+                  className={`max-w-full min-w-0 px-3 py-1 rounded-full text-[11px] font-display font-bold tabular-nums flex items-center gap-1.5 shrink-0 border tactile-press ${
                     showHomeBreakdown ? theme.pillActive : `${theme.pillIdle} ${theme.badgeBorder}`
                   }`}
                 >
-                  <span>{homeCurrencyMeta.flag}</span>
-                  <span>
+                  <span className="shrink-0">{homeCurrencyMeta.flag}</span>
+                  <span className="truncate">
                     Total ({homeCurrencyMeta.code}): ≈ {formatAmount(homeCurrencyTotals.holdings, { maximumFractionDigits: 0 }, homeCurrencyMeta.code)}
                   </span>
-                  <span className="opacity-65 text-[10px]">{showHomeBreakdown ? '▲' : '▼'}</span>
+                  <span className="shrink-0 opacity-65 text-[10px]">{showHomeBreakdown ? '▲' : '▼'}</span>
                 </button>
               )}
             </div>
           </div>
 
           {showConverter && (
-            <div className={`p-3 rounded-2xl space-y-2.5 animate-tab ${theme.cardSubtle}`}>
+            <div className={`p-3 rounded-2xl space-y-2.5 max-h-[55dvh] overflow-y-auto custom-scroll animate-tab ${theme.cardSubtle}`}>
               <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
                 <span className={`font-display font-bold tabular-nums ${theme.textPrimary}`}>
                   1 {converterFromMeta.code} = {formatUnitFx(converterQuickRate, converterTo)}
@@ -503,7 +503,7 @@ export function InsightsTab({
                 )}
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
                 {[
                   { side: 'from', meta: converterFromMeta, value: converterFromDisplay, label: 'Convert from amount' },
                   { side: 'to', meta: converterToMeta, value: converterToDisplay, label: 'Convert to amount' }
@@ -568,7 +568,7 @@ export function InsightsTab({
               </div>
 
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar py-1">
+                <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 py-1">
                   {[1, 10, 100, 1000, 5000].map((preset) => (
                     <button
                       key={preset}
@@ -617,7 +617,7 @@ export function InsightsTab({
           )}
 
           {showHomeBreakdown && (availableCurrencies.length > 1 || hasMultipleCurrencies) && (
-            <div className={`p-3 rounded-2xl space-y-2 animate-tab ${theme.cardSubtle}`}>
+            <div className={`p-3 rounded-2xl space-y-2 max-h-[45dvh] overflow-y-auto custom-scroll animate-tab ${theme.cardSubtle}`}>
               <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
                 <span className={`font-display font-bold ${theme.textPrimary}`}>
                   Combined Portfolio in {homeCurrencyMeta.name} ({homeCurrencyMeta.code})
@@ -654,20 +654,20 @@ export function InsightsTab({
         </div>
 
         {analyticsRange === 'custom' && (
-          <div className={`p-3 rounded-3xl grid grid-cols-2 lg:max-w-md gap-2.5 animate-tab ${theme.card}`}>
+          <div className={`p-3 rounded-3xl grid grid-cols-1 sm:grid-cols-2 lg:max-w-md gap-2.5 animate-tab ${theme.card}`}>
             {[
               { label: 'From Date', value: customStartDate, onChange: setCustomStartDate },
               { label: 'To Date', value: customEndDate, onChange: setCustomEndDate }
             ].map((field) => (
-              <div key={field.label} className="space-y-1">
-                <label className={`text-[10.5px] font-display font-bold uppercase px-1 ${theme.textMuted}`}>
+              <div key={field.label} className="space-y-1 min-w-0">
+                <label className={`block truncate text-[10.5px] font-display font-bold uppercase px-1 ${theme.textMuted}`}>
                   {field.label}
                 </label>
                 <input
                   type="date"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value)}
-                  className={`w-full rounded-2xl px-3 py-2 text-[16px] leading-snug font-display font-bold focus:outline-none ${theme.input}`}
+                  className={`w-full min-w-0 rounded-2xl px-2.5 sm:px-3 py-2 text-[16px] leading-snug font-sans font-bold focus:outline-none ${theme.input}`}
                 />
               </div>
             ))}
@@ -741,8 +741,8 @@ export function InsightsTab({
 
                 {/* Tactile 2-Tile Flow Split */}
                 <div className="grid grid-cols-2 gap-2">
-                  <div className={`p-2.5 rounded-2xl ${subtleWellClass}`}>
-                    <div className="flex items-center justify-between gap-1">
+                  <div className={`p-2.5 rounded-2xl min-w-0 ${subtleWellClass}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5">
                       <span className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>Income</span>
                       {analyticsData.savingsRate !== null && (
                         <span
@@ -759,8 +759,8 @@ export function InsightsTab({
                     </p>
                   </div>
 
-                  <div className={`p-2.5 rounded-2xl ${subtleWellClass}`}>
-                    <div className="flex items-center justify-between gap-1">
+                  <div className={`p-2.5 rounded-2xl min-w-0 ${subtleWellClass}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5">
                       <span className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>
                         {analyticsRange === 'month' ? 'Est. Month' : 'Net Flow'}
                       </span>
@@ -829,8 +829,8 @@ export function InsightsTab({
                   <div className="min-w-0">
                     <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Spending Rhythm</h4>
                     {selectedDayBar && (
-                      <div className="mt-1 inline-flex items-center gap-1.5">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-display font-bold tabular-nums ${subtleWellClass} ${theme.textAccent}`}>
+                      <div className="mt-1 flex max-w-full items-center gap-1.5">
+                        <span className={`max-w-full truncate px-2.5 py-0.5 rounded-full text-[11px] font-display font-bold tabular-nums ${subtleWellClass} ${theme.textAccent}`}>
                           {selectedDayBar.fullDateLabel} · {formatAmount(selectedDayBar.amount)}
                         </span>
                       </div>
@@ -1099,39 +1099,39 @@ export function InsightsTab({
 
                 {/* Cash Out vs Reimbursements & Transfers Reconciliation */}
                 <div className={`pt-2.5 border-t border-dashed grid grid-cols-2 gap-2 text-[11px] font-semibold ${theme.divider}`}>
-                  <div className="flex items-center justify-between gap-1">
-                    <span className={theme.textMuted}>Gross Paid</span>
-                    <span className={`font-display font-bold tabular-nums ${theme.textPrimary}`}>
+                  <div className="min-w-0 flex items-center justify-between gap-1">
+                    <span className={`truncate ${theme.textMuted}`}>Gross Paid</span>
+                    <span className={`shrink-0 font-display font-bold tabular-nums ${theme.textPrimary}`}>
                       {formatAmount(analyticsData.grossOutflow)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-1">
-                    <span className={theme.textMuted}>Transfers</span>
-                    <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
+                  <div className="min-w-0 flex items-center justify-between gap-1">
+                    <span className={`truncate ${theme.textMuted}`}>Transfers</span>
+                    <span className={`shrink-0 font-display font-bold tabular-nums ${theme.transferText}`}>
                       {formatAmount(analyticsData.transferVolume)}
                     </span>
                   </div>
                   {analyticsData.owedCreatedInPeriod > 0 && (
-                    <div className="flex items-center justify-between gap-1">
-                      <span className={theme.textMuted}>Split Owed</span>
-                      <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
+                    <div className="min-w-0 flex items-center justify-between gap-1">
+                      <span className={`truncate ${theme.textMuted}`}>Split Owed</span>
+                      <span className={`shrink-0 font-display font-bold tabular-nums ${theme.transferText}`}>
                         {formatAmount(analyticsData.owedCreatedInPeriod)}
                       </span>
                     </div>
                   )}
                   {analyticsData.totalSettledInPeriod > 0 && (
-                    <div className="flex items-center justify-between gap-1">
-                      <span className={theme.textMuted}>Reimbursed</span>
-                      <span className={`font-display font-bold tabular-nums ${theme.incomeText}`}>
+                    <div className="min-w-0 flex items-center justify-between gap-1">
+                      <span className={`truncate ${theme.textMuted}`}>Reimbursed</span>
+                      <span className={`shrink-0 font-display font-bold tabular-nums ${theme.incomeText}`}>
                         +{formatAmount(analyticsData.totalSettledInPeriod, { signed: false })}
                       </span>
                     </div>
                   )}
                   {analyticsData.incomeDeltaPct !== null && (
-                    <div className="flex items-center justify-between gap-1">
-                      <span className={theme.textMuted}>Income vs prev</span>
+                    <div className="min-w-0 flex items-center justify-between gap-1">
+                      <span className={`truncate ${theme.textMuted}`}>Income vs prev</span>
                       <span
-                        className={`font-display font-bold tabular-nums ${
+                        className={`shrink-0 font-display font-bold tabular-nums ${
                           analyticsData.incomeDeltaPct >= 0 ? theme.incomeText : theme.expenseText
                         }`}
                       >
@@ -1141,10 +1141,10 @@ export function InsightsTab({
                     </div>
                   )}
                   {analyticsData.netFlowDelta !== null && (
-                    <div className="flex items-center justify-between gap-1">
-                      <span className={theme.textMuted}>Net vs prev</span>
+                    <div className="min-w-0 flex items-center justify-between gap-1">
+                      <span className={`truncate ${theme.textMuted}`}>Net vs prev</span>
                       <span
-                        className={`font-display font-bold tabular-nums ${
+                        className={`shrink-0 font-display font-bold tabular-nums ${
                           analyticsData.netFlowDelta >= 0 ? theme.incomeText : theme.expenseText
                         }`}
                       >
@@ -1233,8 +1233,8 @@ export function InsightsTab({
                     {analyticsData.categoryBreakdown.slice(0, 5).map((item) => (
                       <div key={item.id} className="space-y-1">
                         <div className="flex items-center justify-between text-xs gap-2 tabular-nums">
-                          <span className={`font-display font-bold truncate flex items-center gap-1.5 ${theme.textPrimary}`}>
-                            <span>{item.icon}</span>
+                          <span className={`min-w-0 flex-1 font-display font-bold truncate flex items-center gap-1.5 ${theme.textPrimary}`}>
+                            <span className="shrink-0">{item.icon}</span>
                             <span className="truncate">{item.name}</span>
                           </span>
                           <span className="shrink-0 flex items-center gap-1.5">
@@ -1492,7 +1492,7 @@ export function InsightsTab({
                               </span>
                             </div>
                             <ProgressBar theme={theme} percentage={item.pct} />
-                            <div className={`flex items-center justify-between text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
+                            <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
                               <span>{formatAmount(item.spent)} spent</span>
                               <span>
                                 {item.pct}% of {formatAmount(item.limit)}
@@ -1516,10 +1516,10 @@ export function InsightsTab({
                       {analyticsData.topMerchants.map((merchant) => (
                         <div key={merchant.key} className="space-y-1">
                           <div className="flex items-center justify-between text-xs gap-2 tabular-nums">
-                            <span className={`font-display font-bold truncate flex items-center gap-1.5 ${theme.textPrimary}`}>
-                              <span>{merchant.categoryIcon}</span>
+                            <span className={`min-w-0 flex-1 font-display font-bold truncate flex items-center gap-1.5 ${theme.textPrimary}`}>
+                              <span className="shrink-0">{merchant.categoryIcon}</span>
                               <span className="truncate">{merchant.name}</span>
-                              <span className={`text-[10.5px] font-semibold ${theme.textMuted}`}>
+                              <span className={`shrink-0 text-[10.5px] font-semibold ${theme.textMuted}`}>
                                 ({merchant.sharePct}%)
                               </span>
                             </span>
@@ -1592,11 +1592,11 @@ export function InsightsTab({
                         </div>
                         <div className="space-y-1.5">
                           {analyticsData.incomeBreakdown.map((inc) => (
-                            <div key={inc.id} className="flex items-center justify-between text-xs tabular-nums">
-                              <span className={`font-display font-bold truncate ${theme.textPrimary}`}>
+                            <div key={inc.id} className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                              <span className={`min-w-0 font-display font-bold truncate ${theme.textPrimary}`}>
                                 {inc.icon} {inc.name}
                               </span>
-                              <span className={`font-display font-bold ${theme.incomeText}`}>
+                              <span className={`shrink-0 font-display font-bold ${theme.incomeText}`}>
                                 +{formatAmount(inc.amount, { signed: false })} ({inc.pct}%)
                               </span>
                             </div>
@@ -1614,7 +1614,7 @@ export function InsightsTab({
                           </span>
                         </div>
                         <ProgressBar theme={theme} percentage={splitRecoveryPct} fillColor={theme.incomeHex} heightClass="h-2" />
-                        <div className={`flex items-center justify-between text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
+                        <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
                           <span>Created: {formatAmount(analyticsData.owedCreatedInPeriod)}</span>
                           <span className={theme.incomeText}>Settled: +{formatAmount(analyticsData.totalSettledInPeriod, { signed: false })}</span>
                           <span className={theme.transferText}>Pending: {formatAmount(activeCurrencyPendingOwed)}</span>
@@ -1654,39 +1654,39 @@ export function InsightsTab({
           ) : (
             <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 md:gap-4 md:items-start">
               {/* Concise Non-Duplicated Habit Metrics */}
-              <div className="grid grid-cols-3 lg:grid-cols-4 gap-2 md:gap-3 md:col-span-2">
-                <div className={`p-3 rounded-3xl flex flex-col justify-between ${theme.card}`}>
-                  <span className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🎯 Median</span>
-                  <p className={`text-base font-display font-bold tabular-nums mt-1 ${theme.textAccent}`}>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 md:gap-3 md:col-span-2">
+                <div className={`p-3 rounded-3xl min-w-0 flex flex-col justify-between ${theme.card}`}>
+                  <span className={`truncate text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🎯 Median</span>
+                  <p className={`truncate text-base font-display font-bold tabular-nums mt-1 ${theme.textAccent}`}>
                     {formatAmount(analyticsData.medianTicket)}
                   </p>
-                  <span className={`text-[10.5px] font-semibold tabular-nums ${theme.textSecondary}`}>
+                  <span className={`truncate text-[10.5px] font-semibold tabular-nums ${theme.textSecondary}`}>
                     90th %: {formatAmount(analyticsData.p90Ticket)}
                   </span>
                 </div>
 
-                <div className={`p-3 rounded-3xl flex flex-col justify-between ${theme.card}`}>
-                  <span className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>💰 Daily Avg</span>
-                  <p className={`text-base font-display font-bold tabular-nums mt-1 ${theme.textPrimary}`}>
+                <div className={`p-3 rounded-3xl min-w-0 flex flex-col justify-between ${theme.card}`}>
+                  <span className={`truncate text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>💰 Daily Avg</span>
+                  <p className={`truncate text-base font-display font-bold tabular-nums mt-1 ${theme.textPrimary}`}>
                     {formatAmount(analyticsData.dailyAvgExpense)}/d
                   </p>
-                  <span className={`text-[10px] font-semibold ${theme.textSecondary}`}>
+                  <span className={`truncate text-[10px] font-semibold ${theme.textSecondary}`}>
                     {analyticsData.activeSpendDays} spend days
                   </span>
                 </div>
 
-                <div className={`p-3 rounded-3xl flex flex-col justify-between ${theme.card}`}>
-                  <span className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🛡️ Zero-Spend</span>
-                  <p className={`text-base font-display font-bold tabular-nums mt-1 ${theme.incomeText}`}>
+                <div className={`p-3 rounded-3xl min-w-0 flex flex-col justify-between ${theme.card}`}>
+                  <span className={`truncate text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🛡️ Zero-Spend</span>
+                  <p className={`truncate text-base font-display font-bold tabular-nums mt-1 ${theme.incomeText}`}>
                     {analyticsData.noSpendPct}%
                   </p>
-                  <span className={`text-[10.5px] font-semibold ${theme.textSecondary}`}>
+                  <span className={`truncate text-[10.5px] font-semibold ${theme.textSecondary}`}>
                     🔥 {analyticsData.longestNoSpendStreak}d streak
                   </span>
                 </div>
 
-                <div className={`hidden lg:flex lg:flex-col lg:justify-between p-3 rounded-3xl ${theme.card}`}>
-                  <span className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🏆 Peak Day</span>
+                <div className={`flex flex-col justify-between min-w-0 p-3 rounded-3xl ${theme.card}`}>
+                  <span className={`truncate text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🏆 Peak Day</span>
                   <p className={`text-base font-display font-bold tabular-nums mt-1 truncate ${theme.transferText}`}>
                     {analyticsData.peakDow?.amount > 0 ? analyticsData.peakDow.label : '—'}
                   </p>
@@ -1859,7 +1859,7 @@ export function InsightsTab({
                   <span className={`text-[11px] font-semibold ${theme.textMuted}`}>Tap window to inspect</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {analyticsData.timeOfDayBreakdown.map((slot) => {
                     const isSelected = activeTimeSlot?.id === slot.id;
                     const barWidthPct = slot.amount > 0 ? Math.max(8, Math.round((slot.amount / maxTimeSlotAmount) * 100)) : 0;
@@ -1873,7 +1873,7 @@ export function InsightsTab({
                           playQuickChip();
                           setSelectedTimeSlotId(slot.id);
                         }}
-                        className={`p-2.5 rounded-2xl space-y-2 text-left transition-all tactile-press ${
+                        className={`min-w-0 p-2.5 rounded-2xl space-y-2 text-left transition-all tactile-press ${
                           isSelected
                             ? `${theme.cardElevated} ${theme.cardSelectedBorder}`
                             : subtleWellClass
@@ -1964,12 +1964,12 @@ export function InsightsTab({
                     const tierSharePct =
                       tierTotalAmount > 0 ? Math.round(((Number(tier.amount) || 0) / tierTotalAmount) * 100) : 0;
                     return (
-                      <div key={tier.label} className={`p-2.5 rounded-2xl text-center space-y-0.5 ${subtleWellClass}`}>
-                        <p className={`text-[10px] font-display font-bold ${theme.textSecondary}`}>{tier.label}</p>
+                      <div key={tier.label} className={`p-2.5 rounded-2xl min-w-0 text-center space-y-0.5 ${subtleWellClass}`}>
+                        <p className={`truncate text-[10px] font-display font-bold ${theme.textSecondary}`}>{tier.label}</p>
                         <p className={`text-sm font-display font-bold tabular-nums ${theme.textPrimary}`}>
                           {tierSharePct}%
                         </p>
-                        <p className={`text-[11px] font-display font-bold tabular-nums ${tierTextClass}`}>
+                        <p className={`truncate text-[11px] font-display font-bold tabular-nums ${tierTextClass}`}>
                           {formatAmount(Math.round(tier.amount))}
                         </p>
                       </div>

@@ -162,7 +162,7 @@ export function SegmentedControl({
             role="tab"
             aria-selected={isSelected}
             onClick={() => triggerChange(opt.id)}
-            className={`relative z-10 py-1.5 text-xs font-display rounded-full transition-colors duration-200 ${
+            className={`relative z-10 py-1.5 px-1 text-xs font-display rounded-full whitespace-nowrap truncate transition-colors duration-200 ${
               isSelected ? theme.segmentedTextActive : `${theme.textSecondary} font-semibold`
             }`}
           >
@@ -240,7 +240,7 @@ export function ColorSwatchPicker({ theme, label = 'Accent Color', colors, value
         </label>
         <span className={`text-[11px] font-mono font-bold uppercase ${theme.textMuted}`}>{value}</span>
       </div>
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 py-1.5">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-1.5 px-1.5 py-1.5">
         {colors.map((hex) => {
           const selected = String(value || '').toLowerCase() === hex.toLowerCase();
           return (
@@ -320,10 +320,10 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <label className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
+        <label className={`min-w-0 truncate text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
           Icon ({ICON_CATALOG.length}+ or custom emoji)
         </label>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <span className={`text-[11px] font-semibold ${theme.textSecondary}`}>Custom:</span>
           <input
             type="text"
@@ -341,7 +341,7 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
 
       <div className="space-y-2">
         <div className={`flex items-center gap-2 px-3.5 py-2 rounded-full ${theme.input}`}>
-          <span className="text-sm opacity-65" aria-hidden="true">🔍</span>
+          <span className="text-sm opacity-65 shrink-0" aria-hidden="true">🔍</span>
           <input
             type="text"
             value={searchQuery}
@@ -351,14 +351,14 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
             }}
             placeholder="Search icons (coffee, fuel, gym)..."
             aria-label="Search icons"
-            className="w-full bg-transparent text-[16px] leading-snug font-medium focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[16px] leading-snug font-medium focus:outline-none"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear icon search"
-              className={`p-1 text-xs font-bold rounded-full ${theme.textMuted}`}
+              className={`p-1 text-xs font-bold rounded-full shrink-0 ${theme.textMuted}`}
             >
               ✕
             </button>
@@ -775,7 +775,7 @@ export function SplitSharePicker({
               type="button"
               aria-label="Clear person"
               onClick={() => onChange({ ...splitState, splitWith: '' })}
-              className={`text-[10.5px] font-bold px-1 rounded-full ${theme.textMuted}`}
+              className={`text-[10.5px] font-bold px-1 rounded-full shrink-0 ${theme.textMuted}`}
             >
               ✕
             </button>
@@ -808,7 +808,7 @@ export function SplitSharePicker({
       </div>
 
       {(!compact || exceedsSettled || (splitState.mode === 'custom' && preview.invalid && totalAmount > 0)) && (
-        <div className="flex items-center justify-between px-1 text-[11px] font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-1 text-[11px] font-semibold">
           {exceedsSettled ? (
             <span className={theme.expenseText}>
               Owed amount can&apos;t be less than {formatVal(settledFloor)} already settled.
@@ -865,7 +865,7 @@ export function CurrencySearchPanel({
     <div className={`p-2.5 rounded-3xl space-y-2 animate-tab ${theme.cardSubtle} ${className}`}>
       <div className="flex items-center gap-1.5">
         <div className={`min-w-0 flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full ${theme.input}`}>
-          <span className="text-xs opacity-65" aria-hidden="true">🔍</span>
+          <span className="text-xs opacity-65 shrink-0" aria-hidden="true">🔍</span>
           <input
             ref={searchInputRef}
             type="text"
@@ -886,7 +886,7 @@ export function CurrencySearchPanel({
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear currency search"
-              className={`px-1 text-xs font-bold rounded-full ${theme.textMuted}`}
+              className={`px-1 text-xs font-bold rounded-full shrink-0 ${theme.textMuted}`}
             >
               ✕
             </button>

@@ -76,7 +76,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
                     type="button"
                     aria-label={`Remove ${profile.email} from saved accounts`}
                     onClick={(e) => onRemoveSavedAccount(profile.email, e)}
-                    className={`w-8 h-8 flex items-center justify-center text-xs rounded-full font-bold transition-colors ${theme.textMuted} ${theme.expenseHoverText}`}
+                    className={`w-8 h-8 flex items-center justify-center text-xs rounded-full font-bold shrink-0 transition-colors ${theme.textMuted} ${theme.expenseHoverText}`}
                     title="Remove saved account"
                   >
                     ✕
@@ -90,7 +90,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
         <button
           type="button"
           onClick={() => onGoogleLogin('')}
-          className={`w-full py-4 px-5 font-display font-bold text-base rounded-full flex items-center justify-center gap-3 tactile-press ${theme.primaryBtnExpense}`}
+          className={`w-full py-4 px-4 sm:px-5 font-display font-bold text-sm sm:text-base rounded-full flex items-center justify-center gap-2.5 sm:gap-3 tactile-press ${theme.primaryBtnExpense}`}
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />

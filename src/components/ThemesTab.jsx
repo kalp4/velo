@@ -109,10 +109,10 @@ function ThemeVariantTile({
         }}
       >
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[10.5px] font-display font-bold tabular-nums" style={{ color: resolved.textPrimary }}>
+          <span className="text-[10px] font-display font-bold tabular-nums truncate" style={{ color: resolved.textPrimary }}>
             ₹12k
           </span>
-          <span className="text-[9.5px] font-display font-bold tabular-nums" style={{ color: resolved.expenseText }}>
+          <span className="text-[9px] font-display font-bold tabular-nums truncate" style={{ color: resolved.expenseText }}>
             -₹420
           </span>
         </div>
@@ -331,7 +331,7 @@ function ColorSlotInput({ theme, label, hint, value, autoValue, isOptional = fal
           onChange={(e) => handleHexTextChange(e.target.value)}
           onBlur={handleHexBlur}
           maxLength={7}
-          className={`w-[84px] rounded-xl px-2 py-1.5 text-[16px] md:text-[11px] font-mono font-bold uppercase text-center focus:outline-none ${theme.input}`}
+          className={`min-w-0 w-[78px] md:w-[82px] rounded-xl px-2 py-1.5 text-[16px] md:text-[11px] font-mono font-bold uppercase text-center focus:outline-none ${theme.input}`}
         />
       </div>
     </div>
@@ -620,7 +620,7 @@ export function ThemesTab({
                 <span>Settings</span>
               </button>
               <div className="min-w-0 lg:hidden">
-                <h2 className={`text-sm font-display font-bold whitespace-nowrap ${theme.textPrimary}`}>Theme Studio</h2>
+                <h2 className={`text-sm font-display font-bold truncate ${theme.textPrimary}`}>Theme Studio</h2>
               </div>
             </div>
 
@@ -709,7 +709,7 @@ export function ThemesTab({
                 onChange={setThemeMode}
               />
             )}
-            <div className="flex-1 md:flex-none md:w-[230px]">
+            <div className="min-w-0 flex-1 md:flex-none md:w-[230px]">
               <SegmentedControl
                 theme={theme}
                 ariaLabel="Theme Studio view"
@@ -750,7 +750,7 @@ export function ThemesTab({
         >
           {/* Quick Filter & Dual-Mode Info Strip */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar pt-0.5 pb-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-1.5">
               {GALLERY_FILTERS.map((filter) => (
                 <SelectionChip
                   key={filter.id}
@@ -797,7 +797,7 @@ export function ThemesTab({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 <button
                   type="button"
                   onClick={() => {
@@ -883,7 +883,7 @@ export function ThemesTab({
                         </button>
                       </div>
 
-                      <div className={`pt-2 border-t border-dashed flex items-center justify-between gap-1.5 ${theme.divider}`}>
+                      <div className={`pt-2 border-t border-dashed flex flex-wrap items-center justify-between gap-1.5 ${theme.divider}`}>
                         <button
                           type="button"
                           onClick={() =>
@@ -944,7 +944,7 @@ export function ThemesTab({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                 {BUILT_IN_THEME_FAMILIES.map((preset) => {
                   const isFamilyActive = themePref === preset.family;
                   const isSignature = Boolean(preset.isSignature);
@@ -1004,7 +1004,7 @@ export function ThemesTab({
                         </button>
                       </div>
 
-                      <div className={`pt-2 border-t border-dashed flex items-center justify-between gap-1.5 ${theme.divider}`}>
+                      <div className={`pt-2 border-t border-dashed flex flex-wrap items-center justify-between gap-1.5 ${theme.divider}`}>
                         <button
                           type="button"
                           onClick={() => {
@@ -1050,7 +1050,7 @@ export function ThemesTab({
         >
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-5 lg:items-start">
             {/* Left Column: Dual-Mode Preview & Contrast Health */}
-            <div className="space-y-3 lg:col-span-5 lg:sticky lg:top-0">
+            <div className="space-y-3 lg:col-span-5 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-100px)] lg:overflow-y-auto custom-scroll lg:pr-0.5">
               <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -1219,7 +1219,7 @@ export function ThemesTab({
                       Reset {draft.activeVariant === 'dark' ? 'Dark' : 'Light'}
                     </button>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2">
                     {PRIMARY_COLOR_FIELDS.map((field) => (
                       <ColorSlotInput
                         key={`${draft.activeVariant}-${field.key}`}
@@ -1249,7 +1249,7 @@ export function ThemesTab({
                   </button>
 
                   {showAdvanced && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 animate-tab">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2 animate-tab">
                       {ADVANCED_COLOR_FIELDS.map((field) => (
                         <ColorSlotInput
                           key={`${draft.activeVariant}-${field.key}`}

@@ -160,3 +160,112 @@ test('walletChanges credits cross-currency transfer destination using to_amount 
     ]
   );
 });
+
+test('writeTransactionChange does not double-apply balance reversals when DB triggers handle DELETE or UPDATE', async () => {
+  // Simulate a Supabase schema with AFTER INSERT/UPDATE/DELETE triggers on transactions
+  const balances = new Map([['cash', 1000], ['bank', 500]]);
+  const txs = new Map();
+
+  const applyTxEffect = (tx, sign) => {
+    for (const [walletId, delta] of walletChanges(tx)) {
+      balances.set(walletId, Math.round((balances.get(walletId) + sign * delta) * 1000) / 1000);
+    }
+  };
+
+  const triggerDb = {
+    from(table) {
+      if (table === 'wallets') {
+        return {
+          select: () => ({
+            in: async (_, ids) => ({
+              data: ids.filter((id) => balances.has(id)).map((id) => ({ id, balance: balances.get(id) })),
+              error: null
+            })
+          }),
+          update: ({ balance: nextBal }) => ({
+            eq: (_, id) => ({
+              eq: (_, prevBal) => ({
+                select: async () => {
+                  if (balances.get(id) === prevBal) {
+                    balances.set(id, nextBal);
+                    return { data: [{ id }], error: null };
+                  }
+                  return { data: [], error: null };
+                }
+              })
+            })
+          })
+        };
+      }
+      assert.equal(table, 'transactions');
+      return {
+        upsert: (row) => ({
+          select: () => ({
+            maybeSingle: async () => {
+              if (txs.has(row.id)) return { data: null, error: null };
+              txs.set(row.id, row);
+              applyTxEffect(row, 1);
+              return { data: row, error: null };
+            }
+          })
+        }),
+        update: (fields) => ({
+          eq: (_, id) => ({
+            select: () => ({
+              single: async () => {
+                const oldTx = txs.get(id);
+                const nextTx = { ...oldTx, ...fields };
+                applyTxEffect(oldTx, -1);
+                applyTxEffect(nextTx, 1);
+                txs.set(id, nextTx);
+                return { data: nextTx, error: null };
+              }
+            })
+          })
+        }),
+        delete: () => ({
+          eq: (_, id) => ({
+            select: () => ({
+              single: async () => {
+                const oldTx = txs.get(id);
+                applyTxEffect(oldTx, -1);
+                txs.delete(id);
+                return { data: { id }, error: null };
+              }
+            })
+          })
+        })
+      };
+    }
+  };
+
+  // 1. Create an expense (-125) and a transfer (-200 cash, +200 bank)
+  const exp = { id: 'tx-exp', user_id: 'u1', type: 'expense', wallet_id: 'cash', amount: 125, created_at: '2026-12-08T00:00:00Z' };
+  const xfer = { id: 'tx-xfer', user_id: 'u1', type: 'transfer', wallet_id: 'cash', to_wallet_id: 'bank', amount: 200, created_at: '2026-12-08T00:01:00Z' };
+  await sendQueuedEntry(triggerDb, { tempId: 't1', payload: exp }, () => {});
+  await sendQueuedEntry(triggerDb, { tempId: 't2', payload: xfer }, () => {});
+  assert.equal(balances.get('cash'), 675);
+  assert.equal(balances.get('bank'), 700);
+
+  // 2. Edit the expense from 125 -> 175 (delta -50)
+  const editDeltas = new Map([['cash', -50]]);
+  const editOk = await writeTransactionChange(triggerDb, editDeltas, () =>
+    triggerDb.from('transactions').update({ amount: 175 }).eq('id', 'tx-exp')
+  );
+  assert.equal(editOk, true);
+  assert.equal(balances.get('cash'), 625);
+
+  // 3. Delete both transactions -> balances must return EXACTLY to original (1000, 500)
+  const delExpOk = await writeTransactionChange(triggerDb, new Map([['cash', 175]]), () =>
+    triggerDb.from('transactions').delete().eq('id', 'tx-exp')
+  );
+  const delXferOk = await writeTransactionChange(
+    triggerDb,
+    new Map([['cash', 200], ['bank', -200]]),
+    () => triggerDb.from('transactions').delete().eq('id', 'tx-xfer')
+  );
+  assert.equal(delExpOk, true);
+  assert.equal(delXferOk, true);
+  assert.equal(balances.get('cash'), 1000);
+  assert.equal(balances.get('bank'), 500);
+});

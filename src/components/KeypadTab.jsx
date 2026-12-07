@@ -227,7 +227,9 @@ export function KeypadTab({
     : splitBadgeLabel;
 
   const desktopAmountScaleClass =
-    amountFontSizeClass === 'text-[26px]'
+    amountFontSizeClass === 'text-[22px]'
+      ? 'md:text-[28px]'
+      : amountFontSizeClass === 'text-[26px]'
       ? 'md:text-[32px]'
       : amountFontSizeClass === 'text-[30px]'
       ? 'md:text-[36px]'
@@ -393,7 +395,7 @@ export function KeypadTab({
           <div className="relative z-10 w-full flex items-center justify-between gap-2 mb-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <label
-                className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-display font-bold cursor-pointer tactile-press ${
+                className={`relative shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-display font-bold cursor-pointer tactile-press ${
                   isCustomDate ? `${theme.transferBadge} border ${theme.badgeBorder}` : theme.pillIdle
                 }`}
               >
@@ -421,17 +423,17 @@ export function KeypadTab({
                     playQuickChip();
                     setSplitConfig((prev) => ({ ...prev, enabled: !prev.enabled }));
                   }}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-display font-bold tactile-press ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-display font-bold min-w-0 max-w-[148px] tactile-press ${
                     isSplitActive ? `${theme.transferBadge} border ${theme.badgeBorder}` : theme.pillIdle
                   }`}
                 >
-                  <span aria-hidden="true">🤝</span>
-                  <span>{isSplitActive ? splitBadgeText : 'Split'}</span>
+                  <span className="shrink-0" aria-hidden="true">🤝</span>
+                  <span className="truncate">{isSplitActive ? splitBadgeText : 'Split'}</span>
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               {isCustomDate && (
                 <button
                   type="button"
@@ -471,7 +473,7 @@ export function KeypadTab({
                 : theme.expenseText
             }`}
           >
-            <span className={`text-2xl ${symbolNeedsSpace ? 'mr-1.5' : 'mr-1'} font-display ${theme.textMuted}`}>
+            <span className={`${amountFontSizeClass === 'text-[22px]' || amountFontSizeClass === 'text-[26px]' ? 'text-xl' : 'text-2xl'} shrink-0 ${symbolNeedsSpace ? 'mr-1.5' : 'mr-1'} font-display ${theme.textMuted}`}>
               {entryType === 'income' ? '+' : entryType === 'expense' && amountStr !== '0' ? '-' : ''}
               {activeSymbol}
             </span>
@@ -611,7 +613,7 @@ export function KeypadTab({
       </div>
 
       {/* Account & Category Selectors */}
-      <div className="w-full min-w-0 space-y-1.5 shrink-0 overflow-x-hidden">
+      <div className="w-full min-w-0 space-y-1.5 shrink-0">
         <div className="w-full min-w-0 space-y-1">
           <div className="flex items-center justify-between px-0.5">
             <span className={`text-[11px] font-display uppercase tracking-wider font-bold ${theme.textMuted}`}>
@@ -697,10 +699,10 @@ export function KeypadTab({
               {isCrossCurrencyTransfer && setTransferReceiveAmount && (
                 <div className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 ${theme.cardSubtle}`}>
                   <div className="min-w-0">
-                    <p className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>
+                    <p className={`text-[10.5px] font-display font-bold uppercase truncate ${theme.textMuted}`}>
                       Receive in {destinationAccount.name} ({destCurrencyMeta.code})
                     </p>
-                    <p className={`text-[10.5px] font-medium ${theme.textMuted}`}>
+                    <p className={`text-[10.5px] font-medium truncate ${theme.textMuted}`}>
                       {hasMultipleCurrencies ? `1 ${activeCurrencyMeta.code} ≈ ${destCurrencyMeta.symbol}${destSymbolNeedsSpace ? ' ' : ''}${formattedFxRate}` : ''}
                     </p>
                   </div>
@@ -718,7 +720,7 @@ export function KeypadTab({
                         Auto
                       </button>
                     )}
-                    <div className={`flex items-center gap-1 rounded-xl px-2.5 py-1 ${theme.input}`}>
+                    <div className={`flex items-center gap-1 rounded-xl px-2.5 py-1 shrink-0 ${theme.input}`}>
                       <span className={`text-xs font-display font-bold ${theme.textMuted}`}>{destCurrencyMeta.symbol}</span>
                       <input
                         type="number"
@@ -728,7 +730,7 @@ export function KeypadTab({
                         placeholder={numericAmount > 0 ? String(convertedEstimate) : '0'}
                         value={transferReceiveAmount}
                         onChange={(e) => setTransferReceiveAmount(e.target.value)}
-                        className="w-[88px] bg-transparent text-[16px] md:text-xs font-display font-bold tabular-nums text-right focus:outline-none"
+                        className="w-[74px] sm:w-[88px] bg-transparent text-[16px] md:text-xs font-display font-bold tabular-nums text-right focus:outline-none"
                       />
                     </div>
                   </div>
@@ -914,9 +916,9 @@ export function KeypadTab({
                     playQuickChip();
                     onSelectTab?.('wallets');
                   }}
-                  className={`w-full px-3 py-2 rounded-2xl flex items-center justify-between text-[11px] font-display font-bold tactile-press ${theme.transferSoft}`}
+                  className={`w-full px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-[11px] font-display font-bold tactile-press ${theme.transferSoft}`}
                 >
-                  <span>🤝 Owed to you</span>
+                  <span className="truncate">🤝 Owed to you</span>
                   <span className="tabular-nums truncate max-w-[140px]">
                     {(splitSummary.pendingByCurrency?.length ? splitSummary.pendingByCurrency : [{ currency: baseHome, amount: splitSummary.totalPendingOwed }])
                       .map((entry) =>
@@ -937,7 +939,7 @@ export function KeypadTab({
 
       <div
         aria-hidden="true"
-        className="h-[calc(68px+var(--v-dock-bottom,10px))] md:h-[calc(66px+var(--v-dock-bottom,10px))] md:col-span-12 shrink-0 lg:hidden"
+        className="h-[calc(86px+var(--v-dock-bottom,10px))] md:h-[calc(76px+var(--v-dock-bottom,10px))] md:col-span-12 shrink-0 lg:hidden"
       />
     </div>
   );

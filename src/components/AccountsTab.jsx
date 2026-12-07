@@ -136,19 +136,19 @@ export function AccountsTab({
                 return !prev;
               });
             }}
-            className={`w-full px-3.5 py-2 rounded-2xl flex items-center justify-between text-xs font-display font-bold tactile-press ${
+            className={`w-full px-3.5 py-2 rounded-2xl flex items-center justify-between gap-2 text-xs font-display font-bold tactile-press ${
               activitySplitOnly ? theme.pillActive : theme.card
             }`}
           >
-            <span className="flex items-center gap-2 min-w-0">
-              <span aria-hidden="true">🤝</span>
+            <span className="flex items-center gap-1.5 min-w-0">
+              <span className="shrink-0" aria-hidden="true">🤝</span>
               <span className="truncate">
                 Owed to you:{' '}
                 <span className="tabular-nums">
                   {formatMultiCurrencyList(splitSummary.pendingByCurrency)}
                 </span>
               </span>
-              <span className={`text-[10.5px] font-semibold ${activitySplitOnly ? 'opacity-80' : theme.textMuted}`}>
+              <span className={`shrink-0 whitespace-nowrap text-[10.5px] font-semibold ${activitySplitOnly ? 'opacity-80' : theme.textMuted}`}>
                 · {splitSummary.pendingSplitCount} pending
               </span>
             </span>
@@ -211,7 +211,7 @@ export function AccountsTab({
 
         {selectedPerson && selectedPerson.pendingOwed > 0 && (onSettlePersonSplits || onClearPersonSplits) && (
           <div className={`p-2.5 rounded-2xl space-y-2 ${theme.card}`}>
-            <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="min-w-0">
                 <span className={`font-display font-bold ${theme.textPrimary}`}>{selectedPerson.name}</span>{' '}
                 <span className={`font-semibold ${theme.textMuted}`}>
@@ -364,7 +364,7 @@ export function AccountsTab({
                       aria-label={`Amount received from ${selectedPerson.name}`}
                       value={settleAmountInput}
                       onChange={(e) => setSettleAmountInput(e.target.value)}
-                      className="min-w-0 w-28 text-right bg-transparent text-[16px] md:text-xs font-display font-bold tabular-nums focus:outline-none"
+                      className="min-w-0 flex-1 max-w-[140px] text-right bg-transparent text-[16px] md:text-xs font-display font-bold tabular-nums focus:outline-none"
                     />
                   </div>
                 )}
@@ -385,7 +385,7 @@ export function AccountsTab({
                       </span>{' '}
                       left · Clear adds it to your share
                     </p>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={async () => {
@@ -464,7 +464,7 @@ export function AccountsTab({
             )}
           </div>
 
-          <div className="w-full flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:max-h-[260px] md:overflow-y-auto md:custom-scroll md:px-0 md:pb-2 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:max-h-none lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 lg:pr-0.5 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">
+          <div className="w-full flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:max-h-[260px] md:overflow-y-auto md:custom-scroll md:px-0.5 md:pb-2 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:max-h-none lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 lg:px-0.5 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">
             {accounts.map((account, index) => {
               const isFiltered = activityAccountFilter === account.id;
               const accent = account.color || ACCOUNT_COLORS[index % ACCOUNT_COLORS.length];
@@ -592,14 +592,14 @@ export function AccountsTab({
               placeholder="Search note, category..."
               value={activitySearch}
               onChange={(e) => setActivitySearch(e.target.value)}
-              className="w-full bg-transparent text-[16px] leading-snug font-medium focus:outline-none"
+              className="min-w-0 flex-1 w-full bg-transparent text-[16px] leading-snug font-medium focus:outline-none"
             />
             {activitySearch && (
               <button
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setActivitySearch('')}
-                className={`p-0.5 text-xs font-bold rounded-full ${theme.textMuted}`}
+                className={`p-0.5 shrink-0 text-xs font-bold rounded-full ${theme.textMuted}`}
               >
                 ✕
               </button>
@@ -616,15 +616,13 @@ export function AccountsTab({
           />
         </div>
 
-        {renderSplitBanner('flex lg:hidden')}
-
         {matchingSummary && (
           <div className="hidden lg:grid lg:grid-cols-3 gap-2.5 shrink-0">
             <div className={`px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 ${theme.card}`}>
-              <span className={`text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textMuted}`}>
+              <span className={`shrink-0 text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textMuted}`}>
                 Outflow
               </span>
-              <span className={`text-sm font-display font-bold tabular-nums truncate ${theme.expenseText}`}>
+              <span className={`min-w-0 text-sm font-display font-bold tabular-nums truncate ${theme.expenseText}`}>
                 {matchingSummary.byCurrency?.length > 1
                   ? formatMultiCurrencyList(
                       matchingSummary.byCurrency
@@ -639,10 +637,10 @@ export function AccountsTab({
               </span>
             </div>
             <div className={`px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 ${theme.card}`}>
-              <span className={`text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textMuted}`}>
+              <span className={`shrink-0 text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textMuted}`}>
                 Inflow
               </span>
-              <span className={`text-sm font-display font-bold tabular-nums truncate ${theme.incomeText}`}>
+              <span className={`min-w-0 text-sm font-display font-bold tabular-nums truncate ${theme.incomeText}`}>
                 {matchingSummary.byCurrency?.length > 1
                   ? formatMultiCurrencyList(
                       matchingSummary.byCurrency
@@ -657,11 +655,11 @@ export function AccountsTab({
               </span>
             </div>
             <div className={`px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 ${theme.card}`}>
-              <span className={`text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textMuted}`}>
+              <span className={`shrink-0 text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textMuted}`}>
                 {matchingSummary.byCurrency?.length > 1 ? 'Net by Currency' : matchingSummary.isAccountScoped ? 'Account Net' : 'Period Net'}
               </span>
               <span
-                className={`text-sm font-display font-bold tabular-nums truncate ${
+                className={`min-w-0 text-sm font-display font-bold tabular-nums truncate ${
                   matchingSummary.byCurrency?.length > 1
                     ? matchingSummary.byCurrency.every((c) => c.net >= 0) && matchingSummary.byCurrency.some((c) => c.net > 0)
                       ? theme.incomeText
@@ -697,6 +695,7 @@ export function AccountsTab({
 
         {/* Transaction Feed */}
         <div className="flex-1 min-h-0 custom-scroll space-y-3 pb-[calc(86px+var(--v-dock-bottom,10px))] lg:pb-6">
+        {renderSplitBanner('flex lg:hidden')}
         {groupedTransactions.length === 0 ? (
           <EmptyState
             theme={theme}
@@ -725,10 +724,10 @@ export function AccountsTab({
             <div key={group.label} className="space-y-1.5">
               <div className={`sticky top-0 z-10 py-1 ${theme.stickyHeader}`}>
                 <div
-                  className={`py-1.5 px-3 rounded-full flex items-center justify-between text-[11px] font-display font-bold ${theme.cardSubtle}`}
+                  className={`py-1.5 px-3 rounded-full flex items-center justify-between gap-2 text-[11px] font-display font-bold ${theme.cardSubtle}`}
                 >
-                  <span className={theme.textSecondary}>{group.label}</span>
-                  <span className={`tabular-nums ${groupCurrencies.length === 1 && singleGroupNet > 0 ? theme.incomeText : theme.textMuted}`}>
+                  <span className={`shrink-0 ${theme.textSecondary}`}>{group.label}</span>
+                  <span className={`min-w-0 truncate tabular-nums ${groupCurrencies.length === 1 && singleGroupNet > 0 ? theme.incomeText : theme.textMuted}`}>
                     {groupCurrencies.length > 1
                       ? groupCurrencies
                           .map((c) =>
@@ -848,6 +847,8 @@ export function AccountsTab({
                       <div className="text-right">
                         <span
                           className={`block text-xs font-display font-bold tabular-nums ${
+                            isCrossCurrencyTransfer ? 'whitespace-normal break-words leading-tight max-w-[140px] sm:max-w-none' : 'whitespace-nowrap'
+                          } ${
                             tx.type === 'income'
                               ? theme.incomeText
                               : tx.type === 'transfer'
