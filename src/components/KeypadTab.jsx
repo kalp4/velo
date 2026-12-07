@@ -5,6 +5,7 @@ import {
   DEFAULT_RATES_USD,
   formatCurrencyAmount,
   getCurrencyMeta,
+  getExchangeRate,
   normalizeCurrencyCode
 } from '../currencies';
 import {
@@ -178,6 +179,15 @@ export function KeypadTab({
   const isCrossCurrencyTransfer =
     entryType === 'transfer' && Boolean(destinationAccount) && activeCurrency !== destCurrency;
   const effectiveRates = fxRates || DEFAULT_RATES_USD;
+  const liveFxRate = isCrossCurrencyTransfer
+    ? getExchangeRate(activeCurrency, destCurrency, effectiveRates)
+    : 1;
+  const formattedFxRate =
+    liveFxRate >= 100
+      ? liveFxRate.toFixed(2)
+      : liveFxRate >= 1
+      ? liveFxRate.toFixed(4).replace(/\.?0+$/, '')
+      : liveFxRate.toFixed(6).replace(/\.?0+$/, '');
   const convertedEstimate =
     isCrossCurrencyTransfer && numericAmount > 0
       ? convertCurrencyAmount(numericAmount, activeCurrency, destCurrency, effectiveRates)
@@ -323,10 +333,11 @@ export function KeypadTab({
                   {privacyMode
                     ? `${txMeta.symbol}•••`
                     : isCrossTransfer
-                    ? `-${formatCurrencyAmount(tx.amount || 0, txCurrency)} → +${formatCurrencyAmount(txReceive, txDestCurr)}`
+                    ? `-${formatCurrencyAmount(tx.amount || 0, txCurrency, { signed: false })} → +${formatCurrencyAmount(txReceive, txDestCurr, { signed: false })}`
                     : `${tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}${formatCurrencyAmount(
                         tx.amount || 0,
-                        txCurrency
+                        txCurrency,
+                        { signed: false }
                       )}`}
                 </span>
               </button>
@@ -522,6 +533,7 @@ export function KeypadTab({
                 splitState={splitConfig}
                 onChange={setSplitConfig}
                 compact
+                decimals={activeCurrencyMeta.decimals}
                 splitPeople={splitSummary?.knownSplitPeople || []}
               />
             </div>
@@ -678,7 +690,7 @@ export function KeypadTab({
                       Receive in {destinationAccount.name} ({destCurrencyMeta.code})
                     </p>
                     <p className={`text-[10.5px] font-medium ${theme.textMuted}`}>
-                      {hasMultipleCurrencies ? `1 ${activeCurrencyMeta.code} ≈ ${destCurrencyMeta.symbol}${convertCurrencyAmount(1, activeCurrency, destCurrency, effectiveRates)}` : ''}
+                      {hasMultipleCurrencies ? `1 ${activeCurrencyMeta.code} ≈ ${destCurrencyMeta.symbol}${formattedFxRate}` : ''}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -699,7 +711,7 @@ export function KeypadTab({
                       <span className={`text-xs font-display font-bold ${theme.textMuted}`}>{destCurrencyMeta.symbol}</span>
                       <input
                         type="number"
-                        step={destCurrencyMeta.decimals === 0 ? '1' : '0.01'}
+                        step={destCurrencyMeta.decimals === 0 ? '1' : destCurrencyMeta.decimals === 3 ? '0.001' : '0.01'}
                         min="0"
                         aria-label={`Receive amount in ${destCurrencyMeta.code}`}
                         placeholder={numericAmount > 0 ? String(convertedEstimate) : '0'}

@@ -581,12 +581,14 @@ export function SplitSharePicker({
   theme,
   totalAmount,
   currencySymbol,
+  decimals = 2,
   splitState,
   onChange,
   compact = false,
   settledFloor = 0,
   splitPeople = []
 }) {
+  const amountStep = decimals === 0 ? '1' : decimals === 3 ? '0.001' : '0.01';
   const preview = computeSplitShareFromPreset(totalAmount, splitState);
   const customDivisor = Math.max(2, Math.min(99, Math.floor(Number(splitState.divisor) || 5)));
   const isCustomN = splitState.mode === 'fraction' && Boolean(splitState.isCustomN);
@@ -733,7 +735,7 @@ export function SplitSharePicker({
           <input
             type="number"
             inputMode="decimal"
-            step="0.01"
+            step={amountStep}
             min="0"
             placeholder="0"
             aria-label="Your share amount"

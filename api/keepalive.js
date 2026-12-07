@@ -34,7 +34,11 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const cronSecret = process.env.CRON_SECRET;
+  if (isProd && !cronSecret) {
+    return res.status(500).json({ error: 'Missing CRON_SECRET configuration' });
+  }
   if (cronSecret && !timingSafeBearerMatch(req.headers.authorization, cronSecret)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -45,10 +49,14 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Missing Supabase environment configuration' });
   }
 
-  const supabase = getSupabaseClient(supabaseUrl, supabaseKey);
-  const { data, error } = await supabase.rpc('keep_alive_ping');
-  if (error) return res.status(500).json({ error: error.message });
+  try {
+    const supabase = getSupabaseClient(supabaseUrl, supabaseKey);
+    const { data, error } = await supabase.rpc('keep_alive_ping');
+    if (error) return res.status(500).json({ error: error.message });
 
-  if (req.method === 'HEAD') return res.status(200).send('');
-  return res.status(200).json(data);
+    if (req.method === 'HEAD') return res.status(200).send('');
+    return res.status(200).json(data);
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Keep-alive ping failed' });
+  }
 }

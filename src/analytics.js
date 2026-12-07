@@ -95,10 +95,25 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
     (Array.isArray(wallets) ? wallets : []).map((w) => [w.id, normalizeCurrencyCode(w?.currency, baseCurrency)])
   );
 
+  const parentCurrencyById = new Map();
+  for (const tx of transactions) {
+    if (!isSplitExpense(tx)) continue;
+    parentCurrencyById.set(
+      tx.id,
+      normalizeCurrencyCode(tx.currency || walletCurrencyById.get(tx.wallet_id), baseCurrency)
+    );
+  }
+
   const settlementsByParentId = new Map();
   for (const tx of transactions) {
     if (!isSettlementTx(tx)) continue;
     const parentId = tx.split_parent_id;
+    const parentCurr = parentCurrencyById.get(parentId);
+    const hasExplicitSettlementCurr = Boolean(tx.currency) || walletCurrencyById.has(tx.wallet_id);
+    if (parentCurr && hasExplicitSettlementCurr) {
+      const settlementCurr = normalizeCurrencyCode(tx.currency || walletCurrencyById.get(tx.wallet_id), baseCurrency);
+      if (settlementCurr !== parentCurr) continue;
+    }
     const amount = roundMoney(Number(tx.amount) || 0);
     let bucket = settlementsByParentId.get(parentId);
     if (!bucket) {
@@ -297,6 +312,10 @@ export function parseSplitWithTag(rawNote) {
   };
 }
 
+function roundTransferPrecision(value) {
+  return Math.round((Number(value) || 0) * 1000) / 1000;
+}
+
 export function parseTransferReceiveTag(rawNote) {
   const text = String(rawNote || '');
   if (!text || text.indexOf('[') === -1 || !text.toLowerCase().includes('[recv:')) {
@@ -307,23 +326,23 @@ export function parseTransferReceiveTag(rawNote) {
   const parsed = Number(match[1]);
   return {
     cleanNote: text.replace(/\[recv:[^\]]+\]/gi, '').replace(/\s+/g, ' ').trim(),
-    receiveAmount: Number.isFinite(parsed) && parsed > 0 ? roundMoney(parsed) : null
+    receiveAmount: Number.isFinite(parsed) && parsed > 0 ? roundTransferPrecision(parsed) : null
   };
 }
 
 export function getTransferReceiveAmount(tx) {
   const direct = Number(tx?.to_amount);
-  if (Number.isFinite(direct) && direct > 0) return roundMoney(direct);
+  if (Number.isFinite(direct) && direct > 0) return roundTransferPrecision(direct);
   const tagVal = parseTransferReceiveTag(tx?.note).receiveAmount;
   if (Number.isFinite(tagVal) && tagVal > 0) return tagVal;
-  return roundMoney(Number(tx?.amount) || 0);
+  return roundTransferPrecision(Number(tx?.amount) || 0);
 }
 
 export function formatTransferNote(rawNote, receiveAmount) {
   const cleanNote = parseTransferReceiveTag(rawNote).cleanNote.trim();
   const numeric = Number(receiveAmount);
   if (!Number.isFinite(numeric) || numeric <= 0) return cleanNote;
-  const tag = `[recv:${roundMoney(numeric)}]`;
+  const tag = `[recv:${roundTransferPrecision(numeric)}]`;
   return cleanNote ? `${cleanNote} ${tag}` : tag;
 }
 
@@ -667,7 +686,7 @@ function buildPaceSeries(dailyAmtByDayIdx, prevDailyAmtByDayIdx, startDayIdx, en
     points.push({
       dayNumber,
       progressPct: Math.round((dayNumber / Math.max(1, totalDaysInScope)) * 100),
-      label: dayDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+      label: dayDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
       currentCum: activeCumMap.get(s) || 0,
       prevCum: hasPrev ? roundMoney(runningPrev) : null
     });
@@ -1094,6 +1113,13 @@ export function computeAnalytics({
     }
   }
 
+  const startDayIdx = utcDayIndex(periodStartDate);
+  const streakEndDate = periodEndDate.getTime() > now.getTime() ? endOfDay(now) : periodEndDate;
+  const endDayIdx = utcDayIndex(streakEndDate);
+  if (analyticsRange === 'custom' && periodEndDate.getTime() > now.getTime()) {
+    effectiveDays = Math.max(1, endDayIdx - startDayIdx + 1);
+  }
+
   totalExpense = roundMoney(totalExpense);
   grossOutflow = roundMoney(grossOutflow);
   totalIncome = roundMoney(totalIncome);
@@ -1143,11 +1169,9 @@ export function computeAnalytics({
     }
   }
 
-  const startDayIdx = utcDayIndex(periodStartDate);
-  const streakEndDate = periodEndDate.getTime() > now.getTime() ? endOfDay(now) : periodEndDate;
-  const endDayIdx = utcDayIndex(streakEndDate);
   const activeSpendDays = activeDayIdxSet.size;
-  const noSpendDays = Math.max(0, effectiveDays - activeSpendDays);
+  const elapsedSpanDays = endDayIdx < startDayIdx ? 0 : effectiveDays;
+  const noSpendDays = Math.max(0, elapsedSpanDays - activeSpendDays);
   const noSpendPct = Math.round((noSpendDays / Math.max(1, effectiveDays)) * 100);
   const { longestNoSpendStreak, currentNoSpendStreak } = computeZeroSpendStreaks(activeDayIdxSet, startDayIdx, endDayIdx);
 
@@ -1196,8 +1220,19 @@ export function computeAnalytics({
   const weekdayCount = weekdayCounts[1] + weekdayCounts[2] + weekdayCounts[3] + weekdayCounts[4] + weekdayCounts[5];
   const weekendAmount = weekdayTotals[0] + weekdayTotals[6];
   const weekendCount = weekdayCounts[0] + weekdayCounts[6];
-  const weekdayDailyAvg = roundMoney(weekdayAmount / 5);
-  const weekendDailyAvg = roundMoney(weekendAmount / 2);
+  const spanDaysForDow = Math.max(0, endDayIdx - startDayIdx + 1);
+  const fullWeeksForDow = Math.floor(spanDaysForDow / 7);
+  const remDaysForDow = spanDaysForDow % 7;
+  let actualWeekdays = fullWeeksForDow * 5;
+  let actualWeekendDays = fullWeeksForDow * 2;
+  const startDowForAvg = periodStartDate.getDay();
+  for (let r = 0; r < remDaysForDow; r++) {
+    const dow = (startDowForAvg + r) % 7;
+    if (dow === 0 || dow === 6) actualWeekendDays += 1;
+    else actualWeekdays += 1;
+  }
+  const weekdayDailyAvg = actualWeekdays > 0 ? roundMoney(weekdayAmount / actualWeekdays) : 0;
+  const weekendDailyAvg = actualWeekendDays > 0 ? roundMoney(weekendAmount / actualWeekendDays) : 0;
   const weekendVsWeekday = {
     weekdayAmount: roundMoney(weekdayAmount),
     weekdayCount,
@@ -1238,38 +1273,41 @@ export function computeAnalytics({
         avgTicket: count > 0 ? Math.round(amount / count) : 0,
         pct: totalExpense > 0 ? Math.round((amount / totalExpense) * 100) : 0,
         exactShare: totalExpense > 0 ? amount / totalExpense : 0,
-        budget,
-        budgetPct: budget > 0 ? Math.round((currentSpent / budget) * 100) : null,
+        budget: activeCurrency === baseHomeCurrency ? budget : 0,
+        budgetPct: activeCurrency === baseHomeCurrency && budget > 0 ? Math.round((currentSpent / budget) * 100) : null,
         color: getCategoryAccentColor(cat, index),
         topItems
       };
     })
     .sort((a, b) => b.amount - a.amount);
 
-  const budgetedCategories = categories
-    .filter((cat) => cat.type === 'expense' && Number(cat.monthly_budget) > 0)
-    .map((cat, index) => {
-      const spent = roundMoney(currentMonthCatTotals[cat.id] || 0);
-      const limit = Number(cat.monthly_budget);
-      const remaining = Math.max(0, roundMoney(limit - spent));
-      const pct = Math.round((spent / limit) * 100);
-      const paceStatus =
-        pct > 100 ? 'over' : pct > monthElapsedPct + 15 ? 'fast' : pct >= 80 ? 'watch' : 'on_track';
-      return {
-        id: cat.id,
-        name: cat.name,
-        icon: cat.icon || '💸',
-        spent,
-        limit,
-        remaining,
-        overBy: Math.max(0, roundMoney(spent - limit)),
-        pct,
-        safeDailyLimit: roundMoney(remaining / remainingDaysInMonth),
-        paceStatus,
-        color: getCategoryAccentColor(cat, index)
-      };
-    })
-    .sort((a, b) => b.pct - a.pct);
+  const isHomeCurrencyActive = activeCurrency === baseHomeCurrency;
+  const budgetedCategories = isHomeCurrencyActive
+    ? categories
+        .filter((cat) => cat.type === 'expense' && Number(cat.monthly_budget) > 0)
+        .map((cat, index) => {
+          const spent = roundMoney(currentMonthCatTotals[cat.id] || 0);
+          const limit = Number(cat.monthly_budget);
+          const remaining = Math.max(0, roundMoney(limit - spent));
+          const pct = Math.round((spent / limit) * 100);
+          const paceStatus =
+            pct > 100 ? 'over' : pct > monthElapsedPct + 15 ? 'fast' : pct >= 80 ? 'watch' : 'on_track';
+          return {
+            id: cat.id,
+            name: cat.name,
+            icon: cat.icon || '💸',
+            spent,
+            limit,
+            remaining,
+            overBy: Math.max(0, roundMoney(spent - limit)),
+            pct,
+            safeDailyLimit: roundMoney(remaining / remainingDaysInMonth),
+            paceStatus,
+            color: getCategoryAccentColor(cat, index)
+          };
+        })
+        .sort((a, b) => b.pct - a.pct)
+    : [];
 
   const totalBudgetLimit = roundMoney(budgetedCategories.reduce((sum, item) => sum + item.limit, 0));
   const totalBudgetSpent = roundMoney(budgetedCategories.reduce((sum, item) => sum + item.spent, 0));

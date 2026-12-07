@@ -39,6 +39,7 @@ let cachedSupabase = null;
 let cachedSupabaseConfig = '';
 const metaCache = new Map();
 const idempotencyCache = new Map();
+const idempotencyInflight = new Map();
 const rateBuckets = new Map();
 
 function getSupabaseClient(supabaseUrl, supabaseKey) {
@@ -145,6 +146,15 @@ async function readRequestBody(req) {
     if (Buffer.isBuffer(req.body)) {
       if (req.body.byteLength > MAX_BODY_BYTES) throw new PayloadTooLargeError();
       return req.body.toString('utf8');
+    }
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) throw new PayloadTooLargeError();
+      return req.body;
+    }
+    if (typeof req.body === 'object') {
+      const serialized = JSON.stringify(req.body);
+      if (Buffer.byteLength(serialized, 'utf8') > MAX_BODY_BYTES) throw new PayloadTooLargeError();
+      return req.body;
     }
     return req.body;
   }
@@ -476,7 +486,7 @@ function storeIdempotencyCached(key, body) {
   idempotencyCache.set(key, { expiresAt: Date.now() + IDEMPOTENCY_TTL_MS, body });
 }
 
-async function commitShortcutEntry(supabase, res, { token, amount, account, category, type, note, idempotencyKey }) {
+async function executeShortcutRpc(supabase, { token, amount, account, category, type, note, idempotencyKey }) {
   // Embed [cat:Name] so client synchronization heals category_id if SQL RPC uses a fallback.
   const taggedNote = category ? (note ? `${note} [cat:${category}]` : `[cat:${category}]`) : note;
   const { data, error } = await supabase.rpc('shortcut_quick_log', {
@@ -488,21 +498,52 @@ async function commitShortcutEntry(supabase, res, { token, amount, account, cate
     p_note: taggedNote
   });
 
-  if (error) return res.status(500).send(`⚠️ ${error.message}`);
-  const summary = formatSummaryBanner(data, amount, account, category, type);
-  if (!data?.error) storeIdempotencyCached(idempotencyKey, summary);
-  return res.status(200).send(summary);
+  if (error) return { status: 500, body: `⚠️ ${error.message}` };
+  let parsedData = data;
+  if (typeof parsedData === 'string') {
+    try { parsedData = JSON.parse(parsedData); } catch {}
+  }
+  const summary = formatSummaryBanner(parsedData, amount, account, category, type);
+  if (!parsedData?.error) storeIdempotencyCached(idempotencyKey, summary);
+  return { status: 200, body: summary };
+}
+
+async function commitShortcutEntry(supabase, res, params) {
+  const { idempotencyKey } = params;
+  if (idempotencyKey) {
+    const replay = getIdempotencyCached(idempotencyKey);
+    if (replay) return res.status(200).send(replay);
+    const inflight = idempotencyInflight.get(idempotencyKey);
+    if (inflight) {
+      const shared = await inflight;
+      return res.status(shared.status).send(shared.body);
+    }
+    const promise = executeShortcutRpc(supabase, params).finally(() => {
+      idempotencyInflight.delete(idempotencyKey);
+    });
+    idempotencyInflight.set(idempotencyKey, promise);
+    const result = await promise;
+    return res.status(result.status).send(result.body);
+  }
+  const result = await executeShortcutRpc(supabase, params);
+  return res.status(result.status).send(result.body);
 }
 
 export function __resetShortcutCachesForTest() {
   metaCache.clear();
   idempotencyCache.clear();
+  idempotencyInflight.clear();
   rateBuckets.clear();
   cachedSupabase = null;
   cachedSupabaseConfig = '';
 }
 
 export default async function handler(req, res) {
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    setSecurityHeaders(res, 'application/json; charset=utf-8');
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
   const supabaseUrl = process.env.VITE_SUPABASE_URL;
   const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
 
@@ -616,65 +657,95 @@ export default async function handler(req, res) {
       return res.status(400).send('⚠️ Enter an amount (e.g. 150 cash food or +500 cash)');
     }
 
-    const meta = await fetchShortcutMetadata(supabase, cleanToken, { useCache: true });
+    let meta = await fetchShortcutMetadata(supabase, cleanToken, { useCache: true });
     if (meta.error) return res.status(meta.status).send(`⚠️ ${meta.error}`);
 
     const resolvedType = normalizeTransactionType(rawTypeArg, rawQuery, amountPick);
-    let remaining = rawQuery
+    const baseRemaining = rawQuery
       .replace(new RegExp(`(^|\\s)${escapeRegex(amountPick.rawToken)}(?=\\s|$)`), '$1')
       .replace(/^[+-]\s*/, '')
       .replace(/\b(spent|spend|expense|earned|earn|income)\b/gi, '')
       .trim();
 
-    const sortedAccounts = [...meta.accounts].sort((a, b) => String(b).length - String(a).length);
-    const matchedAccount =
-      sortedAccounts.find((acct) => {
+    const matchShorthandMeta = (activeMeta) => {
+      let rem = baseRemaining;
+      const sortedAccounts = [...activeMeta.accounts].sort((a, b) => String(b).length - String(a).length);
+      const foundAccount = sortedAccounts.find((acct) => {
         const raw = String(acct || '').trim().toLowerCase();
         const clean = normalizeForComparison(acct);
         return (
-          (raw && new RegExp(`(^|\\s)${escapeRegex(raw)}(?=\\s|$)`, 'i').test(remaining.toLowerCase())) ||
-          (clean && new RegExp(`(^|\\s)${escapeRegex(clean)}(?=\\s|$)`, 'i').test(normalizeForComparison(remaining)))
+          (raw && new RegExp(`(^|\\s)${escapeRegex(raw)}(?=\\s|$)`, 'i').test(rem.toLowerCase())) ||
+          (clean && new RegExp(`(^|\\s)${escapeRegex(clean)}(?=\\s|$)`, 'i').test(normalizeForComparison(rem)))
         );
-      }) || meta.accounts[0];
+      });
+      const matchedAcct = foundAccount || activeMeta.accounts[0];
 
-    if (sortedAccounts.includes(matchedAccount) && matchedAccount) {
-      const stripTarget = normalizeForComparison(matchedAccount) || String(matchedAccount).trim();
-      remaining = remaining
-        .replace(new RegExp(`(^|\\s)${escapeRegex(String(matchedAccount).trim())}(?=\\s|$)`, 'ig'), '$1')
-        .replace(new RegExp(`(^|\\s)${escapeRegex(stripTarget)}(?=\\s|$)`, 'ig'), '$1')
-        .trim();
-    }
-
-    const sortedCategories = [...meta.categories].sort((a, b) => String(b).length - String(a).length);
-    let matchedFull = false;
-    const foundCategory = sortedCategories.find((cat) => {
-      const fullClean = normalizeForComparison(cat);
-      if (!fullClean) return false;
-      const firstWord = fullClean.split(/[\s&/]+/)[0];
-      if (remaining.toLowerCase().includes(fullClean)) {
-        matchedFull = true;
-        return true;
+      if (foundAccount) {
+        const stripTarget = normalizeForComparison(foundAccount) || String(foundAccount).trim();
+        rem = rem
+          .replace(new RegExp(`(^|\\s)${escapeRegex(String(foundAccount).trim())}(?=\\s|$)`, 'ig'), '$1')
+          .replace(new RegExp(`(^|\\s)${escapeRegex(stripTarget)}(?=\\s|$)`, 'ig'), '$1')
+          .trim();
       }
-      if (firstWord.length >= 3 && new RegExp(`\\b${escapeRegex(firstWord)}\\b`, 'i').test(remaining)) {
-        matchedFull = false;
-        return true;
-      }
-      return false;
-    });
 
-    let matchedCategory;
-    if (foundCategory) {
-      matchedCategory = foundCategory;
-      const tokenPattern = matchedFull
-        ? new RegExp(escapeRegex(String(foundCategory).trim()), 'ig')
-        : new RegExp(`\\b${escapeRegex(normalizeForComparison(foundCategory).split(/[\s&/]+/)[0])}\\b`, 'i');
-      remaining = remaining.replace(tokenPattern, '').trim();
-    } else {
-      matchedCategory =
-        resolvedType === 'income'
-          ? meta.categories.find((c) => INCOME_CATEGORY_PATTERN.test(String(c))) || 'Income & Allowance'
-          : meta.categories[0];
+      const sortedCategories = [...activeMeta.categories].sort((a, b) => String(b).length - String(a).length);
+      let matchedFull = false;
+      const foundCategory = sortedCategories.find((cat) => {
+        const fullClean = normalizeForComparison(cat);
+        if (!fullClean) return false;
+        const firstWord = fullClean.split(/[\s&/]+/)[0];
+        const fullBoundaryRegex = new RegExp(`(^|\\s)${escapeRegex(fullClean)}(?=\\s|$)`, 'i');
+        if (fullBoundaryRegex.test(rem) || fullBoundaryRegex.test(normalizeForComparison(rem))) {
+          matchedFull = true;
+          return true;
+        }
+        if (firstWord.length >= 3 && new RegExp(`\\b${escapeRegex(firstWord)}\\b`, 'i').test(rem)) {
+          matchedFull = false;
+          return true;
+        }
+        return false;
+      });
+
+      let matchedCat;
+      if (foundCategory) {
+        matchedCat = foundCategory;
+        const fullClean = normalizeForComparison(foundCategory);
+        const firstWord = fullClean.split(/[\s&/]+/)[0];
+        if (matchedFull) {
+          rem = rem
+            .replace(new RegExp(`(^|\\s)${escapeRegex(String(foundCategory).trim())}(?=\\s|$)`, 'ig'), '$1')
+            .replace(new RegExp(`(^|\\s)${escapeRegex(fullClean)}(?=\\s|$)`, 'ig'), '$1')
+            .trim();
+        } else if (firstWord) {
+          rem = rem.replace(new RegExp(`\\b${escapeRegex(firstWord)}\\b`, 'i'), '').trim();
+        }
+      } else {
+        matchedCat =
+          resolvedType === 'income'
+            ? activeMeta.categories.find((c) => INCOME_CATEGORY_PATTERN.test(String(c))) || 'Income & Allowance'
+            : activeMeta.categories.find((c) => !INCOME_CATEGORY_PATTERN.test(String(c))) ||
+              activeMeta.categories[0] ||
+              'Food & Drinks';
+      }
+
+      return {
+        matchedAccount: matchedAcct,
+        matchedCategory: matchedCat,
+        remaining: rem,
+        accountMatched: Boolean(foundAccount),
+        categoryMatched: Boolean(foundCategory)
+      };
+    };
+
+    let parsed = matchShorthandMeta(meta);
+    if (meta.fromCache && baseRemaining && (!parsed.accountMatched || !parsed.categoryMatched)) {
+      const freshMeta = await fetchShortcutMetadata(supabase, cleanToken, { useCache: false });
+      if (!freshMeta.error) {
+        meta = freshMeta;
+        parsed = matchShorthandMeta(meta);
+      }
     }
+    const { matchedAccount, matchedCategory, remaining } = parsed;
 
     return commitShortcutEntry(supabase, res, {
       token: cleanToken,

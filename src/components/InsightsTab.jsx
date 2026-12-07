@@ -331,6 +331,17 @@ export function InsightsTab({
   const splitRecoveryPct =
     analyticsData.owedCreatedInPeriod > 0
       ? Math.min(100, Math.round((analyticsData.totalSettledInPeriod / analyticsData.owedCreatedInPeriod) * 100))
+      : analyticsData.totalSettledInPeriod > 0 && activeCurrencyPendingOwed > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (analyticsData.totalSettledInPeriod /
+              (analyticsData.totalSettledInPeriod + activeCurrencyPendingOwed)) *
+              100
+          )
+        )
+      : activeCurrencyPendingOwed > 0
+      ? 0
       : 100;
 
   const hasActivity = analyticsData.filteredTx.length > 0;
@@ -742,7 +753,7 @@ export function InsightsTab({
                       )}
                     </div>
                     <p className={`text-sm font-display font-bold tabular-nums mt-0.5 truncate ${theme.incomeText}`}>
-                      +{formatAmount(analyticsData.totalIncome)}
+                      +{formatAmount(analyticsData.totalIncome, { signed: false })}
                     </p>
                   </div>
 
@@ -1106,7 +1117,7 @@ export function InsightsTab({
                     <div className="flex items-center justify-between gap-1">
                       <span className={theme.textMuted}>Reimbursed</span>
                       <span className={`font-display font-bold tabular-nums ${theme.incomeText}`}>
-                        +{formatAmount(analyticsData.totalSettledInPeriod)}
+                        +{formatAmount(analyticsData.totalSettledInPeriod, { signed: false })}
                       </span>
                     </div>
                   )}
@@ -1182,7 +1193,7 @@ export function InsightsTab({
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0 pl-2">
                             <span className={`text-xs font-display font-bold tabular-nums ${theme.textPrimary}`}>
-                              -{formatAmount(personalAmt)}
+                              -{formatAmount(personalAmt, { signed: false })}
                             </span>
                             <span className={`text-sm font-bold opacity-45 ${theme.textMuted}`} aria-hidden="true">›</span>
                           </div>
@@ -1546,8 +1557,8 @@ export function InsightsTab({
                           </div>
                           <ProgressBar theme={theme} percentage={Math.max(4, account.expenseSharePct)} fillColor={account.color} heightClass="h-2" />
                           <div className={`flex items-center justify-between text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
-                            <span className={theme.incomeText}>In +{formatAmount(account.inflow)}</span>
-                            <span className={theme.expenseText}>Out -{formatAmount(account.outflow)}</span>
+                            <span className={theme.incomeText}>In +{formatAmount(account.inflow, { signed: false })}</span>
+                            <span className={theme.expenseText}>Out -{formatAmount(account.outflow, { signed: false })}</span>
                             <span>{account.expenseSharePct}% share</span>
                           </div>
                         </div>
@@ -1564,7 +1575,7 @@ export function InsightsTab({
                         <div className="flex items-center justify-between">
                           <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Income Sources</h4>
                           <span className={`text-xs font-display font-bold tabular-nums ${theme.incomeText}`}>
-                            +{formatAmount(analyticsData.totalIncome)}
+                            +{formatAmount(analyticsData.totalIncome, { signed: false })}
                           </span>
                         </div>
                         <div className="space-y-1.5">
@@ -1574,7 +1585,7 @@ export function InsightsTab({
                                 {inc.icon} {inc.name}
                               </span>
                               <span className={`font-display font-bold ${theme.incomeText}`}>
-                                +{formatAmount(inc.amount)} ({inc.pct}%)
+                                +{formatAmount(inc.amount, { signed: false })} ({inc.pct}%)
                               </span>
                             </div>
                           ))}
@@ -1585,7 +1596,7 @@ export function InsightsTab({
                     {hasSplitLedgerActivity && (
                       <div className={`${analyticsData.incomeBreakdown?.length > 0 ? `pt-2.5 border-t border-dashed ${theme.divider}` : ''} space-y-1.5`}>
                         <div className="flex items-center justify-between text-xs">
-                          <h4 className={`font-display font-bold ${theme.textPrimary}`}>🤝 Split Recovery</h4>
+                          <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>🤝 Split Recovery</h4>
                           <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
                             {splitRecoveryPct}% recovered
                           </span>
@@ -1593,7 +1604,7 @@ export function InsightsTab({
                         <ProgressBar theme={theme} percentage={splitRecoveryPct} fillColor={theme.incomeHex} heightClass="h-2" />
                         <div className={`flex items-center justify-between text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
                           <span>Created: {formatAmount(analyticsData.owedCreatedInPeriod)}</span>
-                          <span className={theme.incomeText}>Settled: +{formatAmount(analyticsData.totalSettledInPeriod)}</span>
+                          <span className={theme.incomeText}>Settled: +{formatAmount(analyticsData.totalSettledInPeriod, { signed: false })}</span>
                           <span className={theme.transferText}>Pending: {formatAmount(activeCurrencyPendingOwed)}</span>
                         </div>
                         {activeCurrencyPersonSplits.length > 0 && (

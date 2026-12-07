@@ -3,9 +3,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   computeAnalytics,
+  computeSplitSummary,
+  formatTransferNote,
   hasOAuthParamsInUrl,
-  parseShortcutCategoryTag
+  parseShortcutCategoryTag,
+  parseTransferReceiveTag
 } from '../src/analytics.js';
+import {
+  convertCurrencyAmount,
+  DEFAULT_RATES_USD,
+  formatCurrencyAmount,
+  getExchangeRate
+} from '../src/currencies.js';
+import {
+  readHotCachedWorkspace,
+  writeHotCachedWorkspace
+} from '../src/storage.js';
 import {
   insertTransactionSorted,
   sendQueuedEntry,
@@ -284,4 +297,149 @@ test('viewport safe-area, status bar, and dock lens invariants stay intact acros
   assert.ok(themesJs.includes("meta.setAttribute('content', p.canvas)"), 'Expected in-place theme-color update');
   assert.ok(appJsx.includes('--v-dock-bottom'), 'Expected dock positioning bound to --v-dock-bottom');
   assert.ok(appJsx.includes('w-1/4 rounded-full pointer-events-none'), 'Expected inner 4-column lens track');
+});
+
+test('CALC-1 & CALC-4 & CALC-5: formatCurrencyAmount preserves negative signs, sanitizes bad FX rates, and keeps 3-decimal transfer tags', () => {
+  // CALC-1: negative formatting by default, no -0, and opt-out via { signed: false }
+  assert.equal(formatCurrencyAmount(-250.5, 'USD'), '-$250.5');
+  assert.equal(formatCurrencyAmount(-12.345, 'KWD'), '-KWD 12.345');
+  assert.equal(formatCurrencyAmount(-0.001, 'USD'), '$0');
+  assert.equal(formatCurrencyAmount(-0.001, 'USD', { minimumFractionDigits: 2 }), '$0.00');
+  assert.equal(formatCurrencyAmount(-250.5, 'USD', { signed: false }), '$250.5');
+
+  // CALC-4: corrupt rates (0, negative, NaN) never overwrite valid DEFAULT_RATES_USD
+  const badRates = { INR: 0, EUR: -2, GBP: Number.NaN, USD: null };
+  assert.equal(
+    getExchangeRate('USD', 'INR', badRates),
+    getExchangeRate('USD', 'INR', DEFAULT_RATES_USD)
+  );
+  assert.equal(
+    convertCurrencyAmount(100, 'USD', 'EUR', badRates),
+    convertCurrencyAmount(100, 'USD', 'EUR', DEFAULT_RATES_USD)
+  );
+
+  // CALC-5: 3-decimal precision preserved in transfer receive tags
+  const tagged = formatTransferNote('KWD wire', 12.345);
+  assert.equal(tagged, 'KWD wire [recv:12.345]');
+  assert.equal(parseTransferReceiveTag(tagged).receiveAmount, 12.345);
+});
+
+test('CALC-2, CALC-8, CALC-9, CALC-13: analytics isolates split currencies, uses actual weekday/weekend counts, hides foreign budgets, and clamps future custom ranges', () => {
+  const categories = [
+    { id: 'c-food', name: 'Food', type: 'expense', icon: '🍔', monthly_budget: 5000 }
+  ];
+  const wallets = [
+    { id: 'w-inr', name: 'UPI', balance: 10000, currency: 'INR' },
+    { id: 'w-usd', name: 'Wise', balance: 500, currency: 'USD' }
+  ];
+
+  // CALC-2: cross-currency settlement ignored in computeSplitSummary
+  const splitSum = computeSplitSummary(
+    [
+      { id: 's-1', type: 'expense', wallet_id: 'w-usd', amount: 100, my_share: 50, note: 'Dinner [with:Sam]', created_at: '2026-12-01T12:00:00Z' },
+      { id: 'settle-wrong', type: 'income', wallet_id: 'w-inr', amount: 50, split_parent_id: 's-1', created_at: '2026-12-02T12:00:00Z' },
+      { id: 'settle-right', type: 'income', wallet_id: 'w-usd', amount: 20, split_parent_id: 's-1', created_at: '2026-12-02T12:00:00Z' }
+    ],
+    wallets,
+    'INR'
+  );
+  assert.equal(splitSum.splitInfoById.get('s-1').settledAmount, 20);
+  assert.equal(splitSum.splitInfoById.get('s-1').pendingOwed, 30);
+
+  // CALC-8: Mon..Wed (2026-11-02 to 2026-11-04) has 3 weekdays and 0 weekend days
+  const monWedRes = computeAnalytics({
+    transactions: [
+      { id: 't1', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 300, created_at: '2026-11-02T10:00:00' },
+      { id: 't2', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 600, created_at: '2026-11-04T10:00:00' }
+    ],
+    categories,
+    wallets,
+    analyticsRange: 'custom',
+    customStartDate: '2026-11-02',
+    customEndDate: '2026-11-04',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note || '' })
+  });
+  assert.equal(monWedRes.weekendVsWeekday.weekdayDailyAvg, 300);
+  assert.equal(monWedRes.weekendVsWeekday.weekendDailyAvg, 0);
+
+  // CALC-9: foreign currency view returns empty budgetedCategories and null currentMonthSafeDaily
+  const usdRes = computeAnalytics({
+    transactions: [
+      { id: 'u1', type: 'expense', wallet_id: 'w-usd', category_id: 'c-food', amount: 40, created_at: new Date().toISOString() }
+    ],
+    categories,
+    wallets,
+    analyticsRange: 'month',
+    currencyFilter: 'USD',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note || '' })
+  });
+  assert.deepEqual(usdRes.budgetedCategories, []);
+  assert.equal(usdRes.currentMonthSafeDaily, null);
+
+  // CALC-13: future custom range clamps effectiveDays to today
+  const now = new Date();
+  const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const startPast = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 4);
+  const endFuture = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30);
+  const clampedRes = computeAnalytics({
+    transactions: [
+      { id: 'c1', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 500, created_at: startPast.toISOString() }
+    ],
+    categories,
+    wallets,
+    analyticsRange: 'custom',
+    customStartDate: fmt(startPast),
+    customEndDate: fmt(endFuture),
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note || '' })
+  });
+  assert.equal(clampedRes.effectiveDays, 5);
+  assert.equal(clampedRes.dailyAvgExpense, 100);
+  assert.equal(clampedRes.noSpendDays, 4);
+});
+
+test('APP-3/CALC-6 & STR-3: writeHotCachedWorkspace preserves backdated pendingSync rows beyond limit and shrinks on QuotaExceededError', () => {
+  const prevStorage = globalThis.localStorage;
+  const store = new Map();
+  let failOnceOnLarge = false;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => {
+      if (failOnceOnLarge && String(v).length > 5000) {
+        failOnceOnLarge = false;
+        const err = new Error('Quota exceeded');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      store.set(k, String(v));
+    },
+    removeItem: (k) => store.delete(k)
+  };
+
+  try {
+    const txs = Array.from({ length: 450 }, (_, i) => ({
+      id: `tx-${i}`,
+      amount: 10,
+      created_at: '2026-12-01T00:00:00Z'
+    }));
+    txs.push({ id: 'temp-backdated', amount: 999, pendingSync: true, created_at: '2025-01-01T00:00:00Z' });
+
+    writeHotCachedWorkspace({ userId: 'u1', transactions: txs });
+    const cached = readHotCachedWorkspace();
+    assert.equal(cached.transactions.length, 401);
+    assert.ok(cached.transactions.some((tx) => tx.id === 'temp-backdated'));
+
+    // QuotaExceededError retries with 100 rows + pendingSync
+    failOnceOnLarge = true;
+    writeHotCachedWorkspace({ userId: 'u1', transactions: txs });
+    const shrunk = readHotCachedWorkspace();
+    assert.equal(shrunk.transactions.length, 101);
+    assert.ok(shrunk.transactions.some((tx) => tx.id === 'temp-backdated'));
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
 });

@@ -355,27 +355,47 @@ export function enrichAccountsWithCurrency(accounts, walletCurrenciesMap = null,
   }));
 }
 
+function mergeSafeRates(ratesObj) {
+  const merged = { ...DEFAULT_RATES_USD };
+  if (ratesObj && typeof ratesObj === 'object') {
+    for (const [k, v] of Object.entries(ratesObj)) {
+      const code = String(k).trim().toUpperCase();
+      const val = Number(v);
+      if (UN_CURRENCY_CODES.has(code) && Number.isFinite(val) && val > 0) {
+        merged[code] = val;
+      }
+    }
+  }
+  return merged;
+}
+
 export function formatCurrencyAmount(
   amount,
   currencyCode = 'INR',
-  { minimumFractionDigits, maximumFractionDigits, showCode = false } = {}
+  { minimumFractionDigits, maximumFractionDigits, showCode = false, signed = true } = {}
 ) {
   const meta = getCurrencyMeta(currencyCode);
-  const abs = Math.abs(Number(amount) || 0);
+  const numeric = Number(amount) || 0;
+  const abs = Math.abs(numeric);
   const maxFrac =
     typeof maximumFractionDigits === 'number'
       ? Math.min(meta.decimals, maximumFractionDigits)
       : meta.decimals;
   const minFrac =
     typeof minimumFractionDigits === 'number' ? Math.min(maxFrac, minimumFractionDigits) : 0;
+  const factor = 10 ** maxFrac;
+  const roundedAbs = Math.round((abs + Number.EPSILON) * factor) / factor;
+  const signPrefix = signed && numeric < 0 && roundedAbs > 0 ? '-' : '';
   const needsSpace = /[A-Za-z0-9\u0600-\u06FF]$/.test(meta.symbol);
   const prefix = needsSpace ? `${meta.symbol} ` : meta.symbol;
-  const formatted = abs.toLocaleString(meta.locale, {
+  const formatted = roundedAbs.toLocaleString(meta.locale, {
     minimumFractionDigits: minFrac,
     maximumFractionDigits: maxFrac
   });
   const appendCode = showCode && meta.symbol.toUpperCase() !== meta.code;
-  return appendCode ? `${prefix}${formatted} ${meta.code}` : `${prefix}${formatted}`;
+  return appendCode
+    ? `${signPrefix}${prefix}${formatted} ${meta.code}`
+    : `${signPrefix}${prefix}${formatted}`;
 }
 
 export function convertCurrencyAmount(amount, fromCode, toCode, ratesObj = DEFAULT_RATES_USD) {
@@ -384,7 +404,7 @@ export function convertCurrencyAmount(amount, fromCode, toCode, ratesObj = DEFAU
   const to = normalizeCurrencyCode(toCode, 'INR');
   if (!numeric || from === to) return roundForCurrency(numeric, to);
 
-  const rates = { ...DEFAULT_RATES_USD, ...(ratesObj || {}) };
+  const rates = mergeSafeRates(ratesObj);
   const fromRate = Number(rates[from]);
   const toRate = Number(rates[to]);
   if (!Number.isFinite(fromRate) || fromRate <= 0 || !Number.isFinite(toRate) || toRate <= 0) {
@@ -397,7 +417,7 @@ export function getExchangeRate(fromCode, toCode, ratesObj = DEFAULT_RATES_USD) 
   const from = normalizeCurrencyCode(fromCode, 'INR');
   const to = normalizeCurrencyCode(toCode, 'INR');
   if (from === to) return 1;
-  const rates = { ...DEFAULT_RATES_USD, ...(ratesObj || {}) };
+  const rates = mergeSafeRates(ratesObj);
   const fromRate = Number(rates[from]);
   const toRate = Number(rates[to]);
   if (!Number.isFinite(fromRate) || fromRate <= 0 || !Number.isFinite(toRate) || toRate <= 0) {

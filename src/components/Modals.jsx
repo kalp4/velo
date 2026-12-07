@@ -30,6 +30,10 @@ import {
   SplitSharePicker
 } from './Controls';
 
+function getCurrencyStep(decimals) {
+  return decimals === 0 ? '1' : decimals === 3 ? '0.001' : '0.01';
+}
+
 function formatLocalDateInput(isoTimestamp) {
   const date = isoTimestamp ? new Date(isoTimestamp) : new Date();
   const valid = !isNaN(date.getTime()) ? date : new Date();
@@ -107,8 +111,8 @@ export function AccountModal({
           </label>
           <input
             type="number"
-            step={activeCurrencyMeta.decimals === 0 ? '1' : '0.01'}
-            placeholder={activeCurrencyMeta.decimals === 0 ? '0' : '0.00'}
+            step={getCurrencyStep(activeCurrencyMeta.decimals)}
+            placeholder={activeCurrencyMeta.decimals === 0 ? '0' : activeCurrencyMeta.decimals === 3 ? '0.000' : '0.00'}
             value={balanceInput}
             onChange={(e) => setBalanceInput(e.target.value)}
             className={`w-full rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold tabular-nums focus:outline-none ${theme.input}`}
@@ -343,6 +347,17 @@ export function TransactionModal({
   const parentSplitTx = isSettlement
     ? allTransactions.find((item) => item.id === transaction.split_parent_id) || null
     : null;
+  const parentSplitCurrency = parentSplitTx
+    ? normalizeCurrencyCode(
+        parentSplitTx.currency || wallets.find((w) => w.id === parentSplitTx.wallet_id)?.currency || homeCurrency,
+        homeCurrency
+      )
+    : null;
+  const settlementMatchedWallets =
+    isSettlement && parentSplitCurrency
+      ? wallets.filter((w) => normalizeCurrencyCode(w.currency || homeCurrency, homeCurrency) === parentSplitCurrency)
+      : wallets;
+  const visibleSourceWallets = settlementMatchedWallets.length > 0 ? settlementMatchedWallets : wallets;
   const existingSplitInfo =
     transaction.type === 'expense' ? splitSummary?.splitInfoById?.get(transaction.id) || null : null;
   const existingSettledAmount = existingSplitInfo?.settledAmount || 0;
@@ -501,7 +516,8 @@ export function TransactionModal({
           </label>
           <input
             type="number"
-            step={sourceMeta.decimals === 0 ? '1' : '0.01'}
+            step={getCurrencyStep(sourceMeta.decimals)}
+            min={getCurrencyStep(sourceMeta.decimals)}
             value={amountInput}
             onChange={(e) => {
               setAmountInput(e.target.value);
@@ -543,7 +559,7 @@ export function TransactionModal({
           )}
         </div>
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-2 pt-0.5">
-          {wallets.map((w, index) => (
+          {visibleSourceWallets.map((w, index) => (
             <SelectionChip
               key={w.id}
               theme={theme}
@@ -644,8 +660,8 @@ export function TransactionModal({
               </div>
               <input
                 type="number"
-                step={destMeta.decimals === 0 ? '1' : '0.01'}
-                min="0.01"
+                step={getCurrencyStep(destMeta.decimals)}
+                min={getCurrencyStep(destMeta.decimals)}
                 value={receiveInput}
                 onChange={(e) => {
                   setReceiveTouched(true);
@@ -719,6 +735,7 @@ export function TransactionModal({
               theme={theme}
               totalAmount={parsedAmount}
               currencySymbol={activeSymbol}
+              decimals={sourceMeta.decimals}
               splitState={splitState}
               onChange={setSplitState}
               settledFloor={existingSettledAmount}
@@ -767,7 +784,7 @@ export function TransactionModal({
                           {formatDayGroupLabel(item.created_at)} · {acct?.icon} {acct?.name || 'Account'}
                         </span>
                         <span className={`font-display font-bold tabular-nums shrink-0 ${theme.incomeText}`}>
-                          +{formatCurrencyAmount(item.amount || 0, acctCurr)} ›
+                          +{formatCurrencyAmount(item.amount || 0, acctCurr, { signed: false })} ›
                         </span>
                       </button>
                     );
@@ -830,8 +847,8 @@ export function TransactionModal({
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="number"
-                        step={sourceMeta.decimals === 0 ? '1' : '0.01'}
-                        min="0.01"
+                        step={getCurrencyStep(sourceMeta.decimals)}
+                        min={getCurrencyStep(sourceMeta.decimals)}
                         max={existingSplitInfo.pendingOwed}
                         aria-label="Payback amount"
                         value={settleAmount}
@@ -864,7 +881,7 @@ export function TransactionModal({
                       onClick={handleConfirmSettle}
                       className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
                     >
-                      Confirm +{formatCurrencyAmount(roundMoney(parseFloat(settleAmount) || 0), settleCurrency)}
+                      Confirm +{formatCurrencyAmount(roundMoney(parseFloat(settleAmount) || 0), settleCurrency, { signed: false })}
                     </button>
                   </div>
                 ))}
@@ -905,4 +922,4 @@ export function TransactionModal({
       </div>
     </BottomSheet>
   );
-}
+} 

@@ -23,7 +23,7 @@ declare
   v_new_balance numeric;
 begin
   update public.wallets
-     set balance = round((coalesce(balance, 0) + coalesce(p_delta, 0))::numeric, 2)
+     set balance = round((coalesce(balance, 0) + coalesce(p_delta, 0))::numeric, 3)
    where id = p_wallet_id
      and user_id = auth.uid()
   returning balance into v_new_balance;

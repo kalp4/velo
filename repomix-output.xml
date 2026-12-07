@@ -122,10 +122,14 @@ const IDB_NAME = 'velo_ledger_db';
 const IDB_STORE = 'workspaces';
 const IDB_VERSION = 1;
 const HOT_TX_CACHE_LIMIT = 400;
+const HOT_TX_FALLBACK_LIMIT = 100;
+
+let dbPromise = null;
 
 function openWorkspaceDb() {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve) => {
     try {
       const request = indexedDB.open(IDB_NAME, IDB_VERSION);
       request.onupgradeneeded = () => {
@@ -134,12 +138,46 @@ function openWorkspaceDb() {
           db.createObjectStore(IDB_STORE, { keyPath: 'userId' });
         }
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        db.onclose = () => {
+          dbPromise = null;
+        };
+        resolve(db);
+      };
+      request.onerror = () => {
+        dbPromise = null;
+        resolve(null);
+      };
+      request.onblocked = () => {
+        dbPromise = null;
+        resolve(null);
+      };
     } catch {
+      dbPromise = null;
       resolve(null);
     }
   });
+  return dbPromise;
+}
+
+function buildHotTransactions(transactions, limit) {
+  if (!Array.isArray(transactions)) return [];
+  const head = transactions.slice(0, limit);
+  const seen = new Set(head.map((tx) => tx?.id).filter(Boolean));
+  const pendingExtras = [];
+  for (let i = limit; i < transactions.length; i++) {
+    const tx = transactions[i];
+    if (tx?.pendingSync && (!tx.id || !seen.has(tx.id))) {
+      if (tx.id) seen.add(tx.id);
+      pendingExtras.push(tx);
+    }
+  }
+  return pendingExtras.length ? [...head, ...pendingExtras] : head;
 }
 
 export function readHotCachedWorkspace() {
@@ -152,16 +190,29 @@ export function readHotCachedWorkspace() {
 
 export function writeHotCachedWorkspace(workspace) {
   if (!workspace?.userId) return;
-  try {
+  const writeSlice = (limit) => {
     const hotPayload = {
       ...workspace,
-      transactions: Array.isArray(workspace.transactions)
-        ? workspace.transactions.slice(0, HOT_TX_CACHE_LIMIT)
-        : []
+      transactions: buildHotTransactions(workspace.transactions, limit)
     };
     localStorage.setItem(CACHE_KEY, JSON.stringify(hotPayload));
-  } catch {
-    // Fallback gracefully if localStorage quota is full or restricted.
+  };
+
+  try {
+    writeSlice(HOT_TX_CACHE_LIMIT);
+  } catch (err) {
+    const isQuotaError =
+      err?.name === 'QuotaExceededError' ||
+      err?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+      err?.code === 22 ||
+      err?.code === 1014;
+    if (isQuotaError) {
+      try {
+        writeSlice(HOT_TX_FALLBACK_LIMIT);
+      } catch {
+        clearHotCachedWorkspace();
+      }
+    }
   }
 }
 
@@ -181,6 +232,8 @@ export async function readFullWorkspaceIdb(userId) {
       const req = tx.objectStore(IDB_STORE).get(userId);
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
+      tx.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
     } catch {
       resolve(null);
     }
@@ -197,6 +250,7 @@ export async function writeFullWorkspaceIdb(workspace) {
       tx.objectStore(IDB_STORE).put(workspace);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     } catch {
       resolve();
     }
@@ -213,6 +267,7 @@ export async function clearFullWorkspaceIdb(userId) {
       tx.objectStore(IDB_STORE).delete(userId);
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     } catch {
       resolve();
     }
@@ -281,7 +336,7 @@ declare
   v_new_balance numeric;
 begin
   update public.wallets
-     set balance = round((coalesce(balance, 0) + coalesce(p_delta, 0))::numeric, 2)
+     set balance = round((coalesce(balance, 0) + coalesce(p_delta, 0))::numeric, 3)
    where id = p_wallet_id
      and user_id = auth.uid()
   returning balance into v_new_balance;
@@ -749,7 +804,10 @@ export default async function handler(req, res) {
 
   for (const url of upstreamUrls) {
     try {
-      const upstream = await fetch(url, { headers: { Accept: 'application/json' } });
+      const upstream = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(4000)
+      });
       if (!upstream.ok) continue;
       const json = await upstream.json();
       const rawRates = json?.rates || json?.usd;
@@ -763,12 +821,17 @@ export default async function handler(req, res) {
 
       const lastUnix = Number(json?.time_last_update_unix);
       const nextUnix = Number(json?.time_next_update_unix);
+      const parsedJsonDate = (() => {
+        if (typeof json?.date !== 'string' || !json.date.trim()) return '';
+        const trimmed = json.date.trim();
+        const candidate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T00:00:00Z` : trimmed;
+        const ms = Date.parse(candidate);
+        return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+      })();
       const updatedAt =
         lastUnix > 0
           ? new Date(lastUnix * 1000).toISOString()
-          : typeof json?.date === 'string' && !Number.isNaN(Date.parse(json.date))
-          ? new Date(`${json.date}T00:00:00Z`).toISOString()
-          : new Date().toISOString();
+          : parsedJsonDate || new Date().toISOString();
       const nextUpdateAt = nextUnix > 0 ? new Date(nextUnix * 1000).toISOString() : '';
 
       // Cache at Vercel Edge CDN until upstream's scheduled next update (clamped 15m..6h)
@@ -1316,7 +1379,11 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const cronSecret = process.env.CRON_SECRET;
+  if (isProd && !cronSecret) {
+    return res.status(500).json({ error: 'Missing CRON_SECRET configuration' });
+  }
   if (cronSecret && !timingSafeBearerMatch(req.headers.authorization, cronSecret)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -1327,12 +1394,16 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Missing Supabase environment configuration' });
   }
 
-  const supabase = getSupabaseClient(supabaseUrl, supabaseKey);
-  const { data, error } = await supabase.rpc('keep_alive_ping');
-  if (error) return res.status(500).json({ error: error.message });
+  try {
+    const supabase = getSupabaseClient(supabaseUrl, supabaseKey);
+    const { data, error } = await supabase.rpc('keep_alive_ping');
+    if (error) return res.status(500).json({ error: error.message });
 
-  if (req.method === 'HEAD') return res.status(200).send('');
-  return res.status(200).json(data);
+    if (req.method === 'HEAD') return res.status(200).send('');
+    return res.status(200).json(data);
+  } catch (err) {
+    return res.status(500).json({ error: err?.message || 'Keep-alive ping failed' });
+  }
 }
 </file>
 
@@ -1694,27 +1765,47 @@ export function enrichAccountsWithCurrency(accounts, walletCurrenciesMap = null,
   }));
 }
 
+function mergeSafeRates(ratesObj) {
+  const merged = { ...DEFAULT_RATES_USD };
+  if (ratesObj && typeof ratesObj === 'object') {
+    for (const [k, v] of Object.entries(ratesObj)) {
+      const code = String(k).trim().toUpperCase();
+      const val = Number(v);
+      if (UN_CURRENCY_CODES.has(code) && Number.isFinite(val) && val > 0) {
+        merged[code] = val;
+      }
+    }
+  }
+  return merged;
+}
+
 export function formatCurrencyAmount(
   amount,
   currencyCode = 'INR',
-  { minimumFractionDigits, maximumFractionDigits, showCode = false } = {}
+  { minimumFractionDigits, maximumFractionDigits, showCode = false, signed = true } = {}
 ) {
   const meta = getCurrencyMeta(currencyCode);
-  const abs = Math.abs(Number(amount) || 0);
+  const numeric = Number(amount) || 0;
+  const abs = Math.abs(numeric);
   const maxFrac =
     typeof maximumFractionDigits === 'number'
       ? Math.min(meta.decimals, maximumFractionDigits)
       : meta.decimals;
   const minFrac =
     typeof minimumFractionDigits === 'number' ? Math.min(maxFrac, minimumFractionDigits) : 0;
+  const factor = 10 ** maxFrac;
+  const roundedAbs = Math.round((abs + Number.EPSILON) * factor) / factor;
+  const signPrefix = signed && numeric < 0 && roundedAbs > 0 ? '-' : '';
   const needsSpace = /[A-Za-z0-9\u0600-\u06FF]$/.test(meta.symbol);
   const prefix = needsSpace ? `${meta.symbol} ` : meta.symbol;
-  const formatted = abs.toLocaleString(meta.locale, {
+  const formatted = roundedAbs.toLocaleString(meta.locale, {
     minimumFractionDigits: minFrac,
     maximumFractionDigits: maxFrac
   });
   const appendCode = showCode && meta.symbol.toUpperCase() !== meta.code;
-  return appendCode ? `${prefix}${formatted} ${meta.code}` : `${prefix}${formatted}`;
+  return appendCode
+    ? `${signPrefix}${prefix}${formatted} ${meta.code}`
+    : `${signPrefix}${prefix}${formatted}`;
 }
 
 export function convertCurrencyAmount(amount, fromCode, toCode, ratesObj = DEFAULT_RATES_USD) {
@@ -1723,7 +1814,7 @@ export function convertCurrencyAmount(amount, fromCode, toCode, ratesObj = DEFAU
   const to = normalizeCurrencyCode(toCode, 'INR');
   if (!numeric || from === to) return roundForCurrency(numeric, to);
 
-  const rates = { ...DEFAULT_RATES_USD, ...(ratesObj || {}) };
+  const rates = mergeSafeRates(ratesObj);
   const fromRate = Number(rates[from]);
   const toRate = Number(rates[to]);
   if (!Number.isFinite(fromRate) || fromRate <= 0 || !Number.isFinite(toRate) || toRate <= 0) {
@@ -1736,7 +1827,7 @@ export function getExchangeRate(fromCode, toCode, ratesObj = DEFAULT_RATES_USD) 
   const from = normalizeCurrencyCode(fromCode, 'INR');
   const to = normalizeCurrencyCode(toCode, 'INR');
   if (from === to) return 1;
-  const rates = { ...DEFAULT_RATES_USD, ...(ratesObj || {}) };
+  const rates = mergeSafeRates(ratesObj);
   const fromRate = Number(rates[from]);
   const toRate = Number(rates[to]);
   if (!Number.isFinite(fromRate) || fromRate <= 0 || !Number.isFinite(toRate) || toRate <= 0) {
@@ -2640,9 +2731,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   computeAnalytics,
+  computeSplitSummary,
+  formatTransferNote,
   hasOAuthParamsInUrl,
-  parseShortcutCategoryTag
+  parseShortcutCategoryTag,
+  parseTransferReceiveTag
 } from '../src/analytics.js';
+import {
+  convertCurrencyAmount,
+  DEFAULT_RATES_USD,
+  formatCurrencyAmount,
+  getExchangeRate
+} from '../src/currencies.js';
+import {
+  readHotCachedWorkspace,
+  writeHotCachedWorkspace
+} from '../src/storage.js';
 import {
   insertTransactionSorted,
   sendQueuedEntry,
@@ -2922,6 +3026,151 @@ test('viewport safe-area, status bar, and dock lens invariants stay intact acros
   assert.ok(appJsx.includes('--v-dock-bottom'), 'Expected dock positioning bound to --v-dock-bottom');
   assert.ok(appJsx.includes('w-1/4 rounded-full pointer-events-none'), 'Expected inner 4-column lens track');
 });
+
+test('CALC-1 & CALC-4 & CALC-5: formatCurrencyAmount preserves negative signs, sanitizes bad FX rates, and keeps 3-decimal transfer tags', () => {
+  // CALC-1: negative formatting by default, no -0, and opt-out via { signed: false }
+  assert.equal(formatCurrencyAmount(-250.5, 'USD'), '-$250.5');
+  assert.equal(formatCurrencyAmount(-12.345, 'KWD'), '-KWD 12.345');
+  assert.equal(formatCurrencyAmount(-0.001, 'USD'), '$0');
+  assert.equal(formatCurrencyAmount(-0.001, 'USD', { minimumFractionDigits: 2 }), '$0.00');
+  assert.equal(formatCurrencyAmount(-250.5, 'USD', { signed: false }), '$250.5');
+
+  // CALC-4: corrupt rates (0, negative, NaN) never overwrite valid DEFAULT_RATES_USD
+  const badRates = { INR: 0, EUR: -2, GBP: Number.NaN, USD: null };
+  assert.equal(
+    getExchangeRate('USD', 'INR', badRates),
+    getExchangeRate('USD', 'INR', DEFAULT_RATES_USD)
+  );
+  assert.equal(
+    convertCurrencyAmount(100, 'USD', 'EUR', badRates),
+    convertCurrencyAmount(100, 'USD', 'EUR', DEFAULT_RATES_USD)
+  );
+
+  // CALC-5: 3-decimal precision preserved in transfer receive tags
+  const tagged = formatTransferNote('KWD wire', 12.345);
+  assert.equal(tagged, 'KWD wire [recv:12.345]');
+  assert.equal(parseTransferReceiveTag(tagged).receiveAmount, 12.345);
+});
+
+test('CALC-2, CALC-8, CALC-9, CALC-13: analytics isolates split currencies, uses actual weekday/weekend counts, hides foreign budgets, and clamps future custom ranges', () => {
+  const categories = [
+    { id: 'c-food', name: 'Food', type: 'expense', icon: '🍔', monthly_budget: 5000 }
+  ];
+  const wallets = [
+    { id: 'w-inr', name: 'UPI', balance: 10000, currency: 'INR' },
+    { id: 'w-usd', name: 'Wise', balance: 500, currency: 'USD' }
+  ];
+
+  // CALC-2: cross-currency settlement ignored in computeSplitSummary
+  const splitSum = computeSplitSummary(
+    [
+      { id: 's-1', type: 'expense', wallet_id: 'w-usd', amount: 100, my_share: 50, note: 'Dinner [with:Sam]', created_at: '2026-12-01T12:00:00Z' },
+      { id: 'settle-wrong', type: 'income', wallet_id: 'w-inr', amount: 50, split_parent_id: 's-1', created_at: '2026-12-02T12:00:00Z' },
+      { id: 'settle-right', type: 'income', wallet_id: 'w-usd', amount: 20, split_parent_id: 's-1', created_at: '2026-12-02T12:00:00Z' }
+    ],
+    wallets,
+    'INR'
+  );
+  assert.equal(splitSum.splitInfoById.get('s-1').settledAmount, 20);
+  assert.equal(splitSum.splitInfoById.get('s-1').pendingOwed, 30);
+
+  // CALC-8: Mon..Wed (2026-11-02 to 2026-11-04) has 3 weekdays and 0 weekend days
+  const monWedRes = computeAnalytics({
+    transactions: [
+      { id: 't1', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 300, created_at: '2026-11-02T10:00:00' },
+      { id: 't2', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 600, created_at: '2026-11-04T10:00:00' }
+    ],
+    categories,
+    wallets,
+    analyticsRange: 'custom',
+    customStartDate: '2026-11-02',
+    customEndDate: '2026-11-04',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note || '' })
+  });
+  assert.equal(monWedRes.weekendVsWeekday.weekdayDailyAvg, 300);
+  assert.equal(monWedRes.weekendVsWeekday.weekendDailyAvg, 0);
+
+  // CALC-9: foreign currency view returns empty budgetedCategories and null currentMonthSafeDaily
+  const usdRes = computeAnalytics({
+    transactions: [
+      { id: 'u1', type: 'expense', wallet_id: 'w-usd', category_id: 'c-food', amount: 40, created_at: new Date().toISOString() }
+    ],
+    categories,
+    wallets,
+    analyticsRange: 'month',
+    currencyFilter: 'USD',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note || '' })
+  });
+  assert.deepEqual(usdRes.budgetedCategories, []);
+  assert.equal(usdRes.currentMonthSafeDaily, null);
+
+  // CALC-13: future custom range clamps effectiveDays to today
+  const now = new Date();
+  const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const startPast = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 4);
+  const endFuture = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30);
+  const clampedRes = computeAnalytics({
+    transactions: [
+      { id: 'c1', type: 'expense', wallet_id: 'w-inr', category_id: 'c-food', amount: 500, created_at: startPast.toISOString() }
+    ],
+    categories,
+    wallets,
+    analyticsRange: 'custom',
+    customStartDate: fmt(startPast),
+    customEndDate: fmt(endFuture),
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({ category: categories[0], cleanNote: tx.note || '' })
+  });
+  assert.equal(clampedRes.effectiveDays, 5);
+  assert.equal(clampedRes.dailyAvgExpense, 100);
+  assert.equal(clampedRes.noSpendDays, 4);
+});
+
+test('APP-3/CALC-6 & STR-3: writeHotCachedWorkspace preserves backdated pendingSync rows beyond limit and shrinks on QuotaExceededError', () => {
+  const prevStorage = globalThis.localStorage;
+  const store = new Map();
+  let failOnceOnLarge = false;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => {
+      if (failOnceOnLarge && String(v).length > 5000) {
+        failOnceOnLarge = false;
+        const err = new Error('Quota exceeded');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      store.set(k, String(v));
+    },
+    removeItem: (k) => store.delete(k)
+  };
+
+  try {
+    const txs = Array.from({ length: 450 }, (_, i) => ({
+      id: `tx-${i}`,
+      amount: 10,
+      created_at: '2026-12-01T00:00:00Z'
+    }));
+    txs.push({ id: 'temp-backdated', amount: 999, pendingSync: true, created_at: '2025-01-01T00:00:00Z' });
+
+    writeHotCachedWorkspace({ userId: 'u1', transactions: txs });
+    const cached = readHotCachedWorkspace();
+    assert.equal(cached.transactions.length, 401);
+    assert.ok(cached.transactions.some((tx) => tx.id === 'temp-backdated'));
+
+    // QuotaExceededError retries with 100 rows + pendingSync
+    failOnceOnLarge = true;
+    writeHotCachedWorkspace({ userId: 'u1', transactions: txs });
+    const shrunk = readHotCachedWorkspace();
+    assert.equal(shrunk.transactions.length, 101);
+    assert.ok(shrunk.transactions.some((tx) => tx.id === 'temp-backdated'));
+  } finally {
+    globalThis.localStorage = prevStorage;
+  }
+});
 </file>
 
 <file path="public/favicon.svg">
@@ -3095,7 +3344,10 @@ export function triggerHaptic(pattern = 'light') {
 function getAudioEngine() {
   if (typeof window === 'undefined') return null;
   try {
-    if (!audioContext) {
+    if (!audioContext || audioContext.state === 'closed') {
+      audioContext = null;
+      masterBus = null;
+      cachedNoiseBuffer = null;
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtor) return null;
       audioContext = new AudioCtor();
@@ -3121,7 +3373,9 @@ function getAudioEngine() {
       for (let i = 0; i < frameCount; i++) samples[i] = Math.random() * 2 - 1;
     }
 
-    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    if (audioContext.state === 'suspended' || audioContext.state === 'interrupted') {
+      audioContext.resume().catch(() => {});
+    }
     return { ctx: audioContext, out: masterBus, noise: cachedNoiseBuffer };
   } catch {
     return null;
@@ -3231,7 +3485,7 @@ function withAudio(hapticStyle, synthesize) {
   if (hapticStyle) triggerHaptic(hapticStyle);
   if (!soundEnabled) return;
   const engine = getAudioEngine();
-  if (!engine) return;
+  if (!engine || engine.ctx.state !== 'running') return;
   try {
     synthesize(engine);
   } catch {
@@ -4202,429 +4456,6 @@ Configure a Supabase project with the following tables and RPC functions (and ap
     </div>
   </body>
 </html>
-</file>
-
-<file path="tests/themes.test.js">
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {
-  BUILT_IN_THEME_FAMILIES,
-  CURATED_THEMES,
-  CUSTOM_THEMES_KEY,
-  SURFACE_STYLE_KEY,
-  THEME_KEY,
-  THEME_MODE_KEY,
-  THEME_UPDATED_AT_KEY,
-  buildCloudThemePayload,
-  buildCssVarsForPalette,
-  createStarterPalette,
-  deriveOppositePalette,
-  ensureAccessibleColor,
-  generateHarmoniousPalettePair,
-  getContrastInkColor,
-  getContrastRatio,
-  getThemeTokens,
-  isColorDark,
-  loadCustomThemes,
-  loadInitialThemePreferences,
-  mergeCloudThemePayload,
-  normalizeHex,
-  resolveThemeDefinition,
-  sanitizeCustomTheme,
-  saveCustomThemes,
-  synthesizeFullPalette
-} from '../src/themes.js';
-
-function withMockLocalStorage(fn) {
-  const prev = globalThis.localStorage;
-  const store = new Map();
-  globalThis.localStorage = {
-    getItem: (k) => (store.has(k) ? store.get(k) : null),
-    setItem: (k, v) => store.set(k, String(v)),
-    removeItem: (k) => store.delete(k)
-  };
-  return Promise.resolve()
-    .then(() => fn(store))
-    .finally(() => {
-      globalThis.localStorage = prev;
-    });
-}
-
-test('all 12 built-in theme families provide both dark and light modes meeting WCAG AA contrast', () => {
-  assert.equal(BUILT_IN_THEME_FAMILIES.length, 12, 'Expected 12 dual-mode theme families');
-  assert.equal(CURATED_THEMES.length, 11, 'Expected 11 curated theme families');
-
-  for (const family of BUILT_IN_THEME_FAMILIES) {
-    assert.ok(family.dark && family.light, `${family.name}: must define both dark and light palettes`);
-    const isSig = Boolean(family.isSignature);
-
-    for (const [modeName, rawPalette] of [
-      ['dark', family.dark],
-      ['light', family.light]
-    ]) {
-      const p = synthesizeFullPalette(rawPalette, {
-        isSignatureDark: isSig && modeName === 'dark',
-        isSignatureLight: isSig && modeName === 'light'
-      });
-
-      assert.equal(p.isDark, modeName === 'dark', `${family.name} (${modeName}): polarity mismatch`);
-      assert.ok(
-        getContrastRatio(p.textPrimary, p.surface) >= 4.5,
-        `${family.name} (${modeName}): textPrimary on surface failed AA`
-      );
-      assert.ok(
-        getContrastRatio(p.textPrimary, p.canvas) >= 4.5,
-        `${family.name} (${modeName}): textPrimary on canvas failed AA`
-      );
-      assert.ok(
-        getContrastRatio(p.textAccent, p.surface) >= 4.5,
-        `${family.name} (${modeName}): textAccent on surface failed AA`
-      );
-      assert.ok(
-        getContrastRatio(p.activeInk, p.activeSurface) >= 4.5,
-        `${family.name} (${modeName}): activeInk on activeSurface failed AA`
-      );
-      assert.ok(
-        getContrastRatio(p.expenseText, p.surface) >= 4.5,
-        `${family.name} (${modeName}): expenseText on surface failed AA`
-      );
-      assert.ok(
-        getContrastRatio(p.incomeText, p.surface) >= 4.5,
-        `${family.name} (${modeName}): incomeText on surface failed AA`
-      );
-      assert.ok(
-        getContrastRatio(p.transferText, p.surface) >= 4.5,
-        `${family.name} (${modeName}): transferText on surface failed AA`
-      );
-      assert.ok(
-        getContrastRatio(p.infoText, p.surface) >= 4.5,
-        `${family.name} (${modeName}): infoText on surface failed AA`
-      );
-    }
-  }
-});
-
-test('synthesizeFullPalette rescues low-contrast custom text and accent colors automatically', () => {
-  const lightResult = synthesizeFullPalette({
-    canvas: '#FFFFFF',
-    surface: '#FFFFFF',
-    well: '#F1F5F9',
-    accent: '#2DD4BF',
-    textPrimary: '#FFFFFF',
-    outline: '#0F172A'
-  });
-
-  assert.equal(lightResult.isDark, false);
-  assert.ok(getContrastRatio(lightResult.textPrimary, lightResult.surface) >= 4.5);
-  assert.ok(getContrastRatio(lightResult.textAccent, lightResult.surface) >= 4.5);
-  assert.ok(getContrastRatio(lightResult.activeInk, lightResult.activeSurface) >= 4.5);
-
-  const darkResult = synthesizeFullPalette({
-    canvas: '#0A0B10',
-    surface: '#141722',
-    well: '#0E1018',
-    accent: '#1E3A8A',
-    textPrimary: '#000000',
-    outline: '#050608'
-  });
-
-  assert.equal(darkResult.isDark, true);
-  assert.ok(getContrastRatio(darkResult.textPrimary, darkResult.surface) >= 4.5);
-  assert.ok(getContrastRatio(darkResult.textAccent, darkResult.surface) >= 4.5);
-  assert.ok(getContrastRatio(darkResult.activeInk, darkResult.activeSurface) >= 4.5);
-});
-
-test('resolveThemeDefinition resolves dual-mode families across system, dark, light, custom, and legacy aliases', () => {
-  const customList = [
-    sanitizeCustomTheme({
-      id: 'custom-mint',
-      name: 'Mint Pulse',
-      dark: createStarterPalette('dark'),
-      light: createStarterPalette('light')
-    })
-  ];
-
-  // Preset family respects dark, light, and system Auto switching
-  const catDark = resolveThemeDefinition('preset:catppuccin', 'dark', false, customList);
-  assert.equal(catDark.id, 'catppuccin');
-  assert.equal(catDark.palette.isDark, true);
-
-  const catLight = resolveThemeDefinition('preset:catppuccin', 'light', true, customList);
-  assert.equal(catLight.id, 'catppuccin');
-  assert.equal(catLight.palette.isDark, false);
-
-  const catAutoLight = resolveThemeDefinition('preset:catppuccin', 'system', false, customList);
-  assert.equal(catAutoLight.resolvedMode, 'light');
-  assert.equal(catAutoLight.palette.isDark, false);
-
-  // Legacy preset IDs map cleanly to the updated theme packs
-  const legacyIndigo = resolveThemeDefinition('preset:midnight-indigo', 'dark', true, customList);
-  assert.equal(legacyIndigo.id, 'tokyo-night');
-
-  // Custom family resolves both dark and light modes
-  const customDark = resolveThemeDefinition('custom:custom-mint', 'dark', false, customList);
-  assert.equal(customDark.name, 'Mint Pulse');
-  assert.equal(customDark.isCustom, true);
-  assert.equal(customDark.palette.isDark, true);
-
-  const customLight = resolveThemeDefinition('custom:custom-mint', 'light', true, customList);
-  assert.equal(customLight.name, 'Mint Pulse');
-  assert.equal(customLight.palette.isDark, false);
-
-  // Fallback on missing custom ID
-  const missing = resolveThemeDefinition('custom:missing-id', 'light', true, customList);
-  assert.equal(missing.id, 'default');
-  assert.equal(missing.palette.isDark, false);
-});
-
-test('loadInitialThemePreferences migrates legacy storage keys into family + mode seamlessly', async () => {
-  await withMockLocalStorage((store) => {
-    store.set(THEME_KEY, 'preset:warm-sand');
-    assert.deepEqual(loadInitialThemePreferences([]), { family: 'preset:flexoki', mode: 'light' });
-
-    store.set(THEME_KEY, 'system');
-    assert.deepEqual(loadInitialThemePreferences([]), { family: 'default', mode: 'system' });
-
-    store.set(THEME_KEY, 'preset:sakura-noir');
-    store.set(THEME_MODE_KEY, 'light');
-    assert.deepEqual(loadInitialThemePreferences([]), { family: 'preset:sakura-noir', mode: 'light' });
-  });
-});
-
-test('custom theme persistence migrates legacy single-palette entries and round-trips dual-mode packs', async () => {
-  await withMockLocalStorage((store) => {
-    const saved = saveCustomThemes([
-      {
-        id: 'custom-legacy',
-        name: '  Ocean Legacy  ',
-        palette: {
-          canvas: '081418',
-          surface: '#0f2229',
-          well: '#0b1a20',
-          accent: '#2dd4bf',
-          textPrimary: '#f0fdfa',
-          outline: '#040b0e'
-        }
-      },
-      null
-    ]);
-
-    assert.equal(saved.length, 1);
-    assert.equal(saved[0].name, 'Ocean Legacy');
-    assert.equal(saved[0].dark.canvas, '#081418');
-    assert.equal(isColorDark(saved[0].light.canvas), false);
-    assert.ok(store.has(CUSTOM_THEMES_KEY));
-
-    const loaded = loadCustomThemes();
-    assert.equal(loaded.length, 1);
-    assert.equal(loaded[0].dark.accent, '#2DD4BF');
-    assert.equal(isColorDark(loaded[0].light.canvas), false);
-  });
-});
-
-test('deriveOppositePalette and generateHarmoniousPalettePair always produce accessible dual-mode pairs', () => {
-  const derivedLight = deriveOppositePalette(
-    {
-      canvas: '#120B1E',
-      surface: '#1C1230',
-      well: '#160D24',
-      accent: '#C084FC',
-      textPrimary: '#FAF5FF',
-      outline: '#07040C'
-    },
-    'light'
-  );
-  assert.equal(isColorDark(derivedLight.canvas), false);
-  const synthLight = synthesizeFullPalette(derivedLight);
-  assert.ok(getContrastRatio(synthLight.textPrimary, synthLight.surface) >= 4.5);
-  assert.ok(getContrastRatio(synthLight.activeInk, synthLight.activeSurface) >= 4.5);
-
-  const darkCanvases = new Set();
-  const darkSurfaces = new Set();
-  const lightCanvases = new Set();
-  const lightSurfaces = new Set();
-  const lightOutlines = new Set();
-  let previousSerialized = '';
-
-  for (let i = 0; i < 40; i++) {
-    const pair = generateHarmoniousPalettePair();
-    const serialized = JSON.stringify(pair);
-    assert.notEqual(serialized, previousSerialized, 'Consecutive Surprise Pair rolls must differ');
-    previousSerialized = serialized;
-
-    darkCanvases.add(pair.dark.canvas);
-    darkSurfaces.add(pair.dark.surface);
-    lightCanvases.add(pair.light.canvas);
-    lightSurfaces.add(pair.light.surface);
-    lightOutlines.add(pair.light.outline);
-
-    assert.equal(isColorDark(pair.dark.canvas), true);
-    assert.equal(isColorDark(pair.dark.surface), true);
-    assert.equal(isColorDark(pair.light.canvas), false);
-    assert.equal(isColorDark(pair.light.surface), false);
-
-    assert.ok(getContrastRatio(pair.dark.textPrimary, pair.dark.surface) >= 4.5);
-    assert.ok(getContrastRatio(pair.dark.textPrimary, pair.dark.canvas) >= 4.5);
-    assert.ok(getContrastRatio(pair.light.textPrimary, pair.light.surface) >= 4.5);
-    assert.ok(getContrastRatio(pair.light.textPrimary, pair.light.canvas) >= 4.5);
-
-    const d = synthesizeFullPalette(pair.dark);
-    const l = synthesizeFullPalette(pair.light);
-    assert.equal(d.isDark, true);
-    assert.equal(l.isDark, false);
-    assert.ok(getContrastRatio(d.textPrimary, d.surface) >= 4.5);
-    assert.ok(getContrastRatio(l.textPrimary, l.surface) >= 4.5);
-    assert.ok(getContrastRatio(d.activeInk, d.activeSurface) >= 4.5);
-    assert.ok(getContrastRatio(l.activeInk, l.activeSurface) >= 4.5);
-  }
-
-  assert.ok(darkCanvases.size >= 15, `Expected diverse dark canvases, got ${darkCanvases.size}`);
-  assert.ok(darkSurfaces.size >= 15, `Expected diverse dark surfaces, got ${darkSurfaces.size}`);
-  assert.ok(lightCanvases.size >= 15, `Expected diverse light canvases, got ${lightCanvases.size}`);
-  assert.ok(lightSurfaces.size >= 10, `Expected diverse light surfaces beyond #FFFFFF, got ${lightSurfaces.size}`);
-  assert.ok(lightOutlines.size >= 10, `Expected diverse light outlines, got ${lightOutlines.size}`);
-});
-
-test('getThemeTokens and buildCssVarsForPalette expose full semantic CSS vars and token classes', () => {
-  const darkTokens = getThemeTokens(true);
-  const lightTokens = getThemeTokens(false);
-  const presetTokens = getThemeTokens(resolveThemeDefinition('preset:catppuccin', 'light', false, []));
-
-  assert.equal(darkTokens.isDark, true);
-  assert.equal(lightTokens.isDark, false);
-  assert.equal(presetTokens.id, 'catppuccin');
-  assert.equal(presetTokens.isDark, false);
-  assert.equal(presetTokens.accentHex, '#8839EF');
-
-  for (const tokens of [darkTokens, lightTokens, presetTokens]) {
-    for (const key of [
-      'bg',
-      'card',
-      'heroCard',
-      'heroCardExpense',
-      'heroCardIncome',
-      'heroCardTransfer',
-      'pillIdle',
-      'pillActive',
-      'primaryBtnExpense',
-      'spinnerBorder',
-      'dockBar',
-      'dockLens',
-      'accentRgb',
-      'lensBgHex'
-    ]) {
-      assert.ok(tokens[key], `Missing token property ${key}`);
-    }
-  }
-
-  const darkVars = buildCssVarsForPalette(darkTokens.palette);
-  const lightVars = buildCssVarsForPalette(lightTokens.palette);
-  assert.equal(darkVars['--v-expense-text'], '#FB7185');
-  assert.equal(lightVars['--v-expense-text'], '#BE123C');
-  assert.ok(darkVars['--v-income-text'] && lightVars['--v-income-text']);
-  assert.ok(darkVars['--v-transfer-text'] && lightVars['--v-transfer-text']);
-  assert.ok(darkVars['--v-info-text'] && lightVars['--v-info-text']);
-
-  const vars = buildCssVarsForPalette(presetTokens.palette);
-  assert.equal(vars['--v-canvas'], '#EFF1F5');
-  assert.equal(vars['--v-accent'], '#8839EF');
-  assert.equal(vars['--v-accent-rgb'], '136, 57, 239');
-});
-
-test('hex helpers and contrast ink behave reliably', () => {
-  assert.equal(normalizeHex('abc'), '#AABBCC');
-  assert.equal(normalizeHex('invalid', '#123'), '#112233');
-  assert.equal(isColorDark('#0C0F14'), true);
-  assert.equal(isColorDark('#F4F7F9'), false);
-  assert.equal(getContrastInkColor('#FFFFFF', false), '#0F172A');
-  assert.equal(getContrastInkColor('#0C0F14', true), '#F8FAFC');
-  assert.ok(getContrastRatio(ensureAccessibleColor('#2DD4BF', '#FFFFFF', 4.5), '#FFFFFF') >= 4.5);
-});
-
-test('cloud theme payload builder and merge logic reconcile cross-device preferences safely', () => {
-  const starterDark = createStarterPalette('dark');
-  const starterLight = createStarterPalette('light');
-  const customA = sanitizeCustomTheme({
-    id: 'custom-a',
-    name: 'Nordic Slate',
-    updatedAt: '2026-10-01T10:00:00.000Z',
-    dark: starterDark,
-    light: starterLight
-  });
-  const customB = sanitizeCustomTheme({
-    id: 'custom-b',
-    name: 'Matcha Tea',
-    updatedAt: '2026-10-02T12:00:00.000Z',
-    dark: starterDark,
-    light: starterLight
-  });
-
-  const remotePayload = buildCloudThemePayload({
-    family: `custom:${customB.id}`,
-    mode: 'light',
-    surfaceStyle: 'flat',
-    customThemes: [customB],
-    updatedAt: '2026-10-03T08:00:00.000Z'
-  });
-
-  assert.equal(remotePayload.v, 1);
-  assert.equal(remotePayload.surfaceStyle, 'flat');
-  assert.ok(SURFACE_STYLE_KEY && THEME_UPDATED_AT_KEY);
-
-  // Remote is newer -> remote prefs win while merging custom packs from both devices
-  const mergedRemoteWins = mergeCloudThemePayload(
-    {
-      family: 'default',
-      mode: 'dark',
-      surfaceStyle: 'tactile',
-      customThemes: [customA],
-      updatedAt: '2026-10-02T08:00:00.000Z'
-    },
-    remotePayload
-  );
-
-  assert.equal(mergedRemoteWins.changed, true);
-  assert.equal(mergedRemoteWins.needsPush, false);
-  assert.equal(mergedRemoteWins.family, `custom:${customB.id}`);
-  assert.equal(mergedRemoteWins.mode, 'light');
-  assert.equal(mergedRemoteWins.surfaceStyle, 'flat');
-  assert.equal(mergedRemoteWins.customThemes.length, 2);
-
-  // Local is newer -> local prefs win and needsPush is flagged
-  const mergedLocalWins = mergeCloudThemePayload(
-    {
-      family: 'preset:sakura-noir',
-      mode: 'system',
-      surfaceStyle: 'tactile',
-      customThemes: [customA],
-      updatedAt: '2026-10-05T09:00:00.000Z'
-    },
-    remotePayload
-  );
-
-  assert.equal(mergedLocalWins.family, 'preset:sakura-noir');
-  assert.equal(mergedLocalWins.mode, 'system');
-  assert.equal(mergedLocalWins.surfaceStyle, 'tactile');
-  assert.equal(mergedLocalWins.needsPush, true);
-  assert.equal(mergedLocalWins.customThemes.length, 2);
-
-  // Missing selected custom theme in remote falls back cleanly to default
-  const mergedDangling = mergeCloudThemePayload(
-    {
-      family: 'default',
-      mode: 'dark',
-      surfaceStyle: 'tactile',
-      customThemes: [],
-      updatedAt: '2026-10-01T00:00:00.000Z'
-    },
-    {
-      ...remotePayload,
-      family: 'custom:deleted-pack',
-      customThemes: []
-    }
-  );
-  assert.equal(mergedDangling.family, 'default');
-});
 </file>
 
 <file path="src/components/ThemesTab.jsx">
@@ -5986,6 +5817,429 @@ export function ThemesTab({
 }
 </file>
 
+<file path="tests/themes.test.js">
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BUILT_IN_THEME_FAMILIES,
+  CURATED_THEMES,
+  CUSTOM_THEMES_KEY,
+  SURFACE_STYLE_KEY,
+  THEME_KEY,
+  THEME_MODE_KEY,
+  THEME_UPDATED_AT_KEY,
+  buildCloudThemePayload,
+  buildCssVarsForPalette,
+  createStarterPalette,
+  deriveOppositePalette,
+  ensureAccessibleColor,
+  generateHarmoniousPalettePair,
+  getContrastInkColor,
+  getContrastRatio,
+  getThemeTokens,
+  isColorDark,
+  loadCustomThemes,
+  loadInitialThemePreferences,
+  mergeCloudThemePayload,
+  normalizeHex,
+  resolveThemeDefinition,
+  sanitizeCustomTheme,
+  saveCustomThemes,
+  synthesizeFullPalette
+} from '../src/themes.js';
+
+function withMockLocalStorage(fn) {
+  const prev = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k)
+  };
+  return Promise.resolve()
+    .then(() => fn(store))
+    .finally(() => {
+      globalThis.localStorage = prev;
+    });
+}
+
+test('all 13 built-in theme families provide both dark and light modes meeting WCAG AA contrast', () => {
+  assert.equal(BUILT_IN_THEME_FAMILIES.length, 13, 'Expected 13 dual-mode theme families');
+  assert.equal(CURATED_THEMES.length, 12, 'Expected 12 curated theme families');
+
+  for (const family of BUILT_IN_THEME_FAMILIES) {
+    assert.ok(family.dark && family.light, `${family.name}: must define both dark and light palettes`);
+    const isSig = Boolean(family.isSignature);
+
+    for (const [modeName, rawPalette] of [
+      ['dark', family.dark],
+      ['light', family.light]
+    ]) {
+      const p = synthesizeFullPalette(rawPalette, {
+        isSignatureDark: isSig && modeName === 'dark',
+        isSignatureLight: isSig && modeName === 'light'
+      });
+
+      assert.equal(p.isDark, modeName === 'dark', `${family.name} (${modeName}): polarity mismatch`);
+      assert.ok(
+        getContrastRatio(p.textPrimary, p.surface) >= 4.5,
+        `${family.name} (${modeName}): textPrimary on surface failed AA`
+      );
+      assert.ok(
+        getContrastRatio(p.textPrimary, p.canvas) >= 4.5,
+        `${family.name} (${modeName}): textPrimary on canvas failed AA`
+      );
+      assert.ok(
+        getContrastRatio(p.textAccent, p.surface) >= 4.5,
+        `${family.name} (${modeName}): textAccent on surface failed AA`
+      );
+      assert.ok(
+        getContrastRatio(p.activeInk, p.activeSurface) >= 4.5,
+        `${family.name} (${modeName}): activeInk on activeSurface failed AA`
+      );
+      assert.ok(
+        getContrastRatio(p.expenseText, p.surface) >= 4.5,
+        `${family.name} (${modeName}): expenseText on surface failed AA`
+      );
+      assert.ok(
+        getContrastRatio(p.incomeText, p.surface) >= 4.5,
+        `${family.name} (${modeName}): incomeText on surface failed AA`
+      );
+      assert.ok(
+        getContrastRatio(p.transferText, p.surface) >= 4.5,
+        `${family.name} (${modeName}): transferText on surface failed AA`
+      );
+      assert.ok(
+        getContrastRatio(p.infoText, p.surface) >= 4.5,
+        `${family.name} (${modeName}): infoText on surface failed AA`
+      );
+    }
+  }
+});
+
+test('synthesizeFullPalette rescues low-contrast custom text and accent colors automatically', () => {
+  const lightResult = synthesizeFullPalette({
+    canvas: '#FFFFFF',
+    surface: '#FFFFFF',
+    well: '#F1F5F9',
+    accent: '#2DD4BF',
+    textPrimary: '#FFFFFF',
+    outline: '#0F172A'
+  });
+
+  assert.equal(lightResult.isDark, false);
+  assert.ok(getContrastRatio(lightResult.textPrimary, lightResult.surface) >= 4.5);
+  assert.ok(getContrastRatio(lightResult.textAccent, lightResult.surface) >= 4.5);
+  assert.ok(getContrastRatio(lightResult.activeInk, lightResult.activeSurface) >= 4.5);
+
+  const darkResult = synthesizeFullPalette({
+    canvas: '#0A0B10',
+    surface: '#141722',
+    well: '#0E1018',
+    accent: '#1E3A8A',
+    textPrimary: '#000000',
+    outline: '#050608'
+  });
+
+  assert.equal(darkResult.isDark, true);
+  assert.ok(getContrastRatio(darkResult.textPrimary, darkResult.surface) >= 4.5);
+  assert.ok(getContrastRatio(darkResult.textAccent, darkResult.surface) >= 4.5);
+  assert.ok(getContrastRatio(darkResult.activeInk, darkResult.activeSurface) >= 4.5);
+});
+
+test('resolveThemeDefinition resolves dual-mode families across system, dark, light, custom, and legacy aliases', () => {
+  const customList = [
+    sanitizeCustomTheme({
+      id: 'custom-mint',
+      name: 'Mint Pulse',
+      dark: createStarterPalette('dark'),
+      light: createStarterPalette('light')
+    })
+  ];
+
+  // Preset family respects dark, light, and system Auto switching
+  const catDark = resolveThemeDefinition('preset:ultra-violet', 'dark', false, customList);
+  assert.equal(catDark.id, 'ultra-violet');
+  assert.equal(catDark.palette.isDark, true);
+
+  const catLight = resolveThemeDefinition('preset:ultra-violet', 'light', true, customList);
+  assert.equal(catLight.id, 'ultra-violet');
+  assert.equal(catLight.palette.isDark, false);
+
+  const catAutoLight = resolveThemeDefinition('preset:ultra-violet', 'system', false, customList);
+  assert.equal(catAutoLight.resolvedMode, 'light');
+  assert.equal(catAutoLight.palette.isDark, false);
+
+  // Legacy preset IDs map cleanly to the updated theme packs
+  const legacyIndigo = resolveThemeDefinition('preset:midnight-indigo', 'dark', true, customList);
+  assert.equal(legacyIndigo.id, 'hyper-cobalt');
+
+  // Custom family resolves both dark and light modes
+  const customDark = resolveThemeDefinition('custom:custom-mint', 'dark', false, customList);
+  assert.equal(customDark.name, 'Mint Pulse');
+  assert.equal(customDark.isCustom, true);
+  assert.equal(customDark.palette.isDark, true);
+
+  const customLight = resolveThemeDefinition('custom:custom-mint', 'light', true, customList);
+  assert.equal(customLight.name, 'Mint Pulse');
+  assert.equal(customLight.palette.isDark, false);
+
+  // Fallback on missing custom ID
+  const missing = resolveThemeDefinition('custom:missing-id', 'light', true, customList);
+  assert.equal(missing.id, 'default');
+  assert.equal(missing.palette.isDark, false);
+});
+
+test('loadInitialThemePreferences migrates legacy storage keys into family + mode seamlessly', async () => {
+  await withMockLocalStorage((store) => {
+    store.set(THEME_KEY, 'preset:warm-sand');
+    assert.deepEqual(loadInitialThemePreferences([]), { family: 'preset:golden-noir', mode: 'light' });
+
+    store.set(THEME_KEY, 'system');
+    assert.deepEqual(loadInitialThemePreferences([]), { family: 'default', mode: 'system' });
+
+    store.set(THEME_KEY, 'preset:hot-magenta');
+    store.set(THEME_MODE_KEY, 'light');
+    assert.deepEqual(loadInitialThemePreferences([]), { family: 'preset:hot-magenta', mode: 'light' });
+  });
+});
+
+test('custom theme persistence migrates legacy single-palette entries and round-trips dual-mode packs', async () => {
+  await withMockLocalStorage((store) => {
+    const saved = saveCustomThemes([
+      {
+        id: 'custom-legacy',
+        name: '  Ocean Legacy  ',
+        palette: {
+          canvas: '081418',
+          surface: '#0f2229',
+          well: '#0b1a20',
+          accent: '#2dd4bf',
+          textPrimary: '#f0fdfa',
+          outline: '#040b0e'
+        }
+      },
+      null
+    ]);
+
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].name, 'Ocean Legacy');
+    assert.equal(saved[0].dark.canvas, '#081418');
+    assert.equal(isColorDark(saved[0].light.canvas), false);
+    assert.ok(store.has(CUSTOM_THEMES_KEY));
+
+    const loaded = loadCustomThemes();
+    assert.equal(loaded.length, 1);
+    assert.equal(loaded[0].dark.accent, '#2DD4BF');
+    assert.equal(isColorDark(loaded[0].light.canvas), false);
+  });
+});
+
+test('deriveOppositePalette and generateHarmoniousPalettePair always produce accessible dual-mode pairs', () => {
+  const derivedLight = deriveOppositePalette(
+    {
+      canvas: '#120B1E',
+      surface: '#1C1230',
+      well: '#160D24',
+      accent: '#C084FC',
+      textPrimary: '#FAF5FF',
+      outline: '#07040C'
+    },
+    'light'
+  );
+  assert.equal(isColorDark(derivedLight.canvas), false);
+  const synthLight = synthesizeFullPalette(derivedLight);
+  assert.ok(getContrastRatio(synthLight.textPrimary, synthLight.surface) >= 4.5);
+  assert.ok(getContrastRatio(synthLight.activeInk, synthLight.activeSurface) >= 4.5);
+
+  const darkCanvases = new Set();
+  const darkSurfaces = new Set();
+  const lightCanvases = new Set();
+  const lightSurfaces = new Set();
+  const lightOutlines = new Set();
+  let previousSerialized = '';
+
+  for (let i = 0; i < 40; i++) {
+    const pair = generateHarmoniousPalettePair();
+    const serialized = JSON.stringify(pair);
+    assert.notEqual(serialized, previousSerialized, 'Consecutive Surprise Pair rolls must differ');
+    previousSerialized = serialized;
+
+    darkCanvases.add(pair.dark.canvas);
+    darkSurfaces.add(pair.dark.surface);
+    lightCanvases.add(pair.light.canvas);
+    lightSurfaces.add(pair.light.surface);
+    lightOutlines.add(pair.light.outline);
+
+    assert.equal(isColorDark(pair.dark.canvas), true);
+    assert.equal(isColorDark(pair.dark.surface), true);
+    assert.equal(isColorDark(pair.light.canvas), false);
+    assert.equal(isColorDark(pair.light.surface), false);
+
+    assert.ok(getContrastRatio(pair.dark.textPrimary, pair.dark.surface) >= 4.5);
+    assert.ok(getContrastRatio(pair.dark.textPrimary, pair.dark.canvas) >= 4.5);
+    assert.ok(getContrastRatio(pair.light.textPrimary, pair.light.surface) >= 4.5);
+    assert.ok(getContrastRatio(pair.light.textPrimary, pair.light.canvas) >= 4.5);
+
+    const d = synthesizeFullPalette(pair.dark);
+    const l = synthesizeFullPalette(pair.light);
+    assert.equal(d.isDark, true);
+    assert.equal(l.isDark, false);
+    assert.ok(getContrastRatio(d.textPrimary, d.surface) >= 4.5);
+    assert.ok(getContrastRatio(l.textPrimary, l.surface) >= 4.5);
+    assert.ok(getContrastRatio(d.activeInk, d.activeSurface) >= 4.5);
+    assert.ok(getContrastRatio(l.activeInk, l.activeSurface) >= 4.5);
+  }
+
+  assert.ok(darkCanvases.size >= 15, `Expected diverse dark canvases, got ${darkCanvases.size}`);
+  assert.ok(darkSurfaces.size >= 15, `Expected diverse dark surfaces, got ${darkSurfaces.size}`);
+  assert.ok(lightCanvases.size >= 15, `Expected diverse light canvases, got ${lightCanvases.size}`);
+  assert.ok(lightSurfaces.size >= 10, `Expected diverse light surfaces beyond #FFFFFF, got ${lightSurfaces.size}`);
+  assert.ok(lightOutlines.size >= 10, `Expected diverse light outlines, got ${lightOutlines.size}`);
+});
+
+test('getThemeTokens and buildCssVarsForPalette expose full semantic CSS vars and token classes', () => {
+  const darkTokens = getThemeTokens(true);
+  const lightTokens = getThemeTokens(false);
+  const presetTokens = getThemeTokens(resolveThemeDefinition('preset:ultra-violet', 'light', false, []));
+
+  assert.equal(darkTokens.isDark, true);
+  assert.equal(lightTokens.isDark, false);
+  assert.equal(presetTokens.id, 'ultra-violet');
+  assert.equal(presetTokens.isDark, false);
+  assert.equal(presetTokens.accentHex, '#6D28D9');
+
+  for (const tokens of [darkTokens, lightTokens, presetTokens]) {
+    for (const key of [
+      'bg',
+      'card',
+      'heroCard',
+      'heroCardExpense',
+      'heroCardIncome',
+      'heroCardTransfer',
+      'pillIdle',
+      'pillActive',
+      'primaryBtnExpense',
+      'spinnerBorder',
+      'dockBar',
+      'dockLens',
+      'accentRgb',
+      'lensBgHex'
+    ]) {
+      assert.ok(tokens[key], `Missing token property ${key}`);
+    }
+  }
+
+  const darkVars = buildCssVarsForPalette(darkTokens.palette);
+  const lightVars = buildCssVarsForPalette(lightTokens.palette);
+  assert.equal(darkVars['--v-expense-text'], '#FF6B88');
+  assert.equal(lightVars['--v-expense-text'], '#B80D36');
+  assert.ok(darkVars['--v-income-text'] && lightVars['--v-income-text']);
+  assert.ok(darkVars['--v-transfer-text'] && lightVars['--v-transfer-text']);
+  assert.ok(darkVars['--v-info-text'] && lightVars['--v-info-text']);
+
+  const vars = buildCssVarsForPalette(presetTokens.palette);
+  assert.equal(vars['--v-canvas'], '#F3EEFF');
+  assert.equal(vars['--v-accent'], '#6D28D9');
+  assert.equal(vars['--v-accent-rgb'], '109, 40, 217');
+});
+
+test('hex helpers and contrast ink behave reliably', () => {
+  assert.equal(normalizeHex('abc'), '#AABBCC');
+  assert.equal(normalizeHex('invalid', '#123'), '#112233');
+  assert.equal(isColorDark('#120509'), true);
+  assert.equal(isColorDark('#FAF0F3'), false);
+  assert.equal(getContrastInkColor('#FFFFFF', false), '#240710');
+  assert.equal(getContrastInkColor('#120509', true), '#FFFFFF');
+  assert.ok(getContrastRatio(ensureAccessibleColor('#2DD4BF', '#FFFFFF', 4.5), '#FFFFFF') >= 4.5);
+});
+
+test('cloud theme payload builder and merge logic reconcile cross-device preferences safely', () => {
+  const starterDark = createStarterPalette('dark');
+  const starterLight = createStarterPalette('light');
+  const customA = sanitizeCustomTheme({
+    id: 'custom-a',
+    name: 'Nordic Slate',
+    updatedAt: '2026-10-01T10:00:00.000Z',
+    dark: starterDark,
+    light: starterLight
+  });
+  const customB = sanitizeCustomTheme({
+    id: 'custom-b',
+    name: 'Matcha Tea',
+    updatedAt: '2026-10-02T12:00:00.000Z',
+    dark: starterDark,
+    light: starterLight
+  });
+
+  const remotePayload = buildCloudThemePayload({
+    family: `custom:${customB.id}`,
+    mode: 'light',
+    surfaceStyle: 'flat',
+    customThemes: [customB],
+    updatedAt: '2026-10-03T08:00:00.000Z'
+  });
+
+  assert.equal(remotePayload.v, 1);
+  assert.equal(remotePayload.surfaceStyle, 'flat');
+  assert.ok(SURFACE_STYLE_KEY && THEME_UPDATED_AT_KEY);
+
+  // Remote is newer -> remote prefs win while merging custom packs from both devices
+  const mergedRemoteWins = mergeCloudThemePayload(
+    {
+      family: 'default',
+      mode: 'dark',
+      surfaceStyle: 'tactile',
+      customThemes: [customA],
+      updatedAt: '2026-10-02T08:00:00.000Z'
+    },
+    remotePayload
+  );
+
+  assert.equal(mergedRemoteWins.changed, true);
+  assert.equal(mergedRemoteWins.needsPush, false);
+  assert.equal(mergedRemoteWins.family, `custom:${customB.id}`);
+  assert.equal(mergedRemoteWins.mode, 'light');
+  assert.equal(mergedRemoteWins.surfaceStyle, 'flat');
+  assert.equal(mergedRemoteWins.customThemes.length, 2);
+
+  // Local is newer -> local prefs win and needsPush is flagged
+  const mergedLocalWins = mergeCloudThemePayload(
+    {
+      family: 'preset:hot-magenta',
+      mode: 'system',
+      surfaceStyle: 'tactile',
+      customThemes: [customA],
+      updatedAt: '2026-10-05T09:00:00.000Z'
+    },
+    remotePayload
+  );
+
+  assert.equal(mergedLocalWins.family, 'preset:hot-magenta');
+  assert.equal(mergedLocalWins.mode, 'system');
+  assert.equal(mergedLocalWins.surfaceStyle, 'tactile');
+  assert.equal(mergedLocalWins.needsPush, true);
+  assert.equal(mergedLocalWins.customThemes.length, 2);
+
+  // Missing selected custom theme in remote falls back cleanly to default
+  const mergedDangling = mergeCloudThemePayload(
+    {
+      family: 'default',
+      mode: 'dark',
+      surfaceStyle: 'tactile',
+      customThemes: [],
+      updatedAt: '2026-10-01T00:00:00.000Z'
+    },
+    {
+      ...remotePayload,
+      family: 'custom:deleted-pack',
+      customThemes: []
+    }
+  );
+  assert.equal(mergedDangling.family, 'default');
+});
+</file>
+
 <file path="vite.config.js">
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -6054,8 +6308,8 @@ export default defineConfig({
   "short_name": "Velo",
   "start_url": "/?quickAdd=true",
   "display": "standalone",
-  "background_color": "#0C0F14",
-  "theme_color": "#0C0F14",
+  "background_color": "#120509",
+  "theme_color": "#120509",
   "orientation": "any",
   "icons": [
     {
@@ -6172,10 +6426,25 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
     (Array.isArray(wallets) ? wallets : []).map((w) => [w.id, normalizeCurrencyCode(w?.currency, baseCurrency)])
   );
 
+  const parentCurrencyById = new Map();
+  for (const tx of transactions) {
+    if (!isSplitExpense(tx)) continue;
+    parentCurrencyById.set(
+      tx.id,
+      normalizeCurrencyCode(tx.currency || walletCurrencyById.get(tx.wallet_id), baseCurrency)
+    );
+  }
+
   const settlementsByParentId = new Map();
   for (const tx of transactions) {
     if (!isSettlementTx(tx)) continue;
     const parentId = tx.split_parent_id;
+    const parentCurr = parentCurrencyById.get(parentId);
+    const hasExplicitSettlementCurr = Boolean(tx.currency) || walletCurrencyById.has(tx.wallet_id);
+    if (parentCurr && hasExplicitSettlementCurr) {
+      const settlementCurr = normalizeCurrencyCode(tx.currency || walletCurrencyById.get(tx.wallet_id), baseCurrency);
+      if (settlementCurr !== parentCurr) continue;
+    }
     const amount = roundMoney(Number(tx.amount) || 0);
     let bucket = settlementsByParentId.get(parentId);
     if (!bucket) {
@@ -6374,6 +6643,10 @@ export function parseSplitWithTag(rawNote) {
   };
 }
 
+function roundTransferPrecision(value) {
+  return Math.round((Number(value) || 0) * 1000) / 1000;
+}
+
 export function parseTransferReceiveTag(rawNote) {
   const text = String(rawNote || '');
   if (!text || text.indexOf('[') === -1 || !text.toLowerCase().includes('[recv:')) {
@@ -6384,23 +6657,23 @@ export function parseTransferReceiveTag(rawNote) {
   const parsed = Number(match[1]);
   return {
     cleanNote: text.replace(/\[recv:[^\]]+\]/gi, '').replace(/\s+/g, ' ').trim(),
-    receiveAmount: Number.isFinite(parsed) && parsed > 0 ? roundMoney(parsed) : null
+    receiveAmount: Number.isFinite(parsed) && parsed > 0 ? roundTransferPrecision(parsed) : null
   };
 }
 
 export function getTransferReceiveAmount(tx) {
   const direct = Number(tx?.to_amount);
-  if (Number.isFinite(direct) && direct > 0) return roundMoney(direct);
+  if (Number.isFinite(direct) && direct > 0) return roundTransferPrecision(direct);
   const tagVal = parseTransferReceiveTag(tx?.note).receiveAmount;
   if (Number.isFinite(tagVal) && tagVal > 0) return tagVal;
-  return roundMoney(Number(tx?.amount) || 0);
+  return roundTransferPrecision(Number(tx?.amount) || 0);
 }
 
 export function formatTransferNote(rawNote, receiveAmount) {
   const cleanNote = parseTransferReceiveTag(rawNote).cleanNote.trim();
   const numeric = Number(receiveAmount);
   if (!Number.isFinite(numeric) || numeric <= 0) return cleanNote;
-  const tag = `[recv:${roundMoney(numeric)}]`;
+  const tag = `[recv:${roundTransferPrecision(numeric)}]`;
   return cleanNote ? `${cleanNote} ${tag}` : tag;
 }
 
@@ -6744,7 +7017,7 @@ function buildPaceSeries(dailyAmtByDayIdx, prevDailyAmtByDayIdx, startDayIdx, en
     points.push({
       dayNumber,
       progressPct: Math.round((dayNumber / Math.max(1, totalDaysInScope)) * 100),
-      label: dayDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+      label: dayDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
       currentCum: activeCumMap.get(s) || 0,
       prevCum: hasPrev ? roundMoney(runningPrev) : null
     });
@@ -7171,6 +7444,13 @@ export function computeAnalytics({
     }
   }
 
+  const startDayIdx = utcDayIndex(periodStartDate);
+  const streakEndDate = periodEndDate.getTime() > now.getTime() ? endOfDay(now) : periodEndDate;
+  const endDayIdx = utcDayIndex(streakEndDate);
+  if (analyticsRange === 'custom' && periodEndDate.getTime() > now.getTime()) {
+    effectiveDays = Math.max(1, endDayIdx - startDayIdx + 1);
+  }
+
   totalExpense = roundMoney(totalExpense);
   grossOutflow = roundMoney(grossOutflow);
   totalIncome = roundMoney(totalIncome);
@@ -7220,11 +7500,9 @@ export function computeAnalytics({
     }
   }
 
-  const startDayIdx = utcDayIndex(periodStartDate);
-  const streakEndDate = periodEndDate.getTime() > now.getTime() ? endOfDay(now) : periodEndDate;
-  const endDayIdx = utcDayIndex(streakEndDate);
   const activeSpendDays = activeDayIdxSet.size;
-  const noSpendDays = Math.max(0, effectiveDays - activeSpendDays);
+  const elapsedSpanDays = endDayIdx < startDayIdx ? 0 : effectiveDays;
+  const noSpendDays = Math.max(0, elapsedSpanDays - activeSpendDays);
   const noSpendPct = Math.round((noSpendDays / Math.max(1, effectiveDays)) * 100);
   const { longestNoSpendStreak, currentNoSpendStreak } = computeZeroSpendStreaks(activeDayIdxSet, startDayIdx, endDayIdx);
 
@@ -7273,8 +7551,19 @@ export function computeAnalytics({
   const weekdayCount = weekdayCounts[1] + weekdayCounts[2] + weekdayCounts[3] + weekdayCounts[4] + weekdayCounts[5];
   const weekendAmount = weekdayTotals[0] + weekdayTotals[6];
   const weekendCount = weekdayCounts[0] + weekdayCounts[6];
-  const weekdayDailyAvg = roundMoney(weekdayAmount / 5);
-  const weekendDailyAvg = roundMoney(weekendAmount / 2);
+  const spanDaysForDow = Math.max(0, endDayIdx - startDayIdx + 1);
+  const fullWeeksForDow = Math.floor(spanDaysForDow / 7);
+  const remDaysForDow = spanDaysForDow % 7;
+  let actualWeekdays = fullWeeksForDow * 5;
+  let actualWeekendDays = fullWeeksForDow * 2;
+  const startDowForAvg = periodStartDate.getDay();
+  for (let r = 0; r < remDaysForDow; r++) {
+    const dow = (startDowForAvg + r) % 7;
+    if (dow === 0 || dow === 6) actualWeekendDays += 1;
+    else actualWeekdays += 1;
+  }
+  const weekdayDailyAvg = actualWeekdays > 0 ? roundMoney(weekdayAmount / actualWeekdays) : 0;
+  const weekendDailyAvg = actualWeekendDays > 0 ? roundMoney(weekendAmount / actualWeekendDays) : 0;
   const weekendVsWeekday = {
     weekdayAmount: roundMoney(weekdayAmount),
     weekdayCount,
@@ -7315,38 +7604,41 @@ export function computeAnalytics({
         avgTicket: count > 0 ? Math.round(amount / count) : 0,
         pct: totalExpense > 0 ? Math.round((amount / totalExpense) * 100) : 0,
         exactShare: totalExpense > 0 ? amount / totalExpense : 0,
-        budget,
-        budgetPct: budget > 0 ? Math.round((currentSpent / budget) * 100) : null,
+        budget: activeCurrency === baseHomeCurrency ? budget : 0,
+        budgetPct: activeCurrency === baseHomeCurrency && budget > 0 ? Math.round((currentSpent / budget) * 100) : null,
         color: getCategoryAccentColor(cat, index),
         topItems
       };
     })
     .sort((a, b) => b.amount - a.amount);
 
-  const budgetedCategories = categories
-    .filter((cat) => cat.type === 'expense' && Number(cat.monthly_budget) > 0)
-    .map((cat, index) => {
-      const spent = roundMoney(currentMonthCatTotals[cat.id] || 0);
-      const limit = Number(cat.monthly_budget);
-      const remaining = Math.max(0, roundMoney(limit - spent));
-      const pct = Math.round((spent / limit) * 100);
-      const paceStatus =
-        pct > 100 ? 'over' : pct > monthElapsedPct + 15 ? 'fast' : pct >= 80 ? 'watch' : 'on_track';
-      return {
-        id: cat.id,
-        name: cat.name,
-        icon: cat.icon || '💸',
-        spent,
-        limit,
-        remaining,
-        overBy: Math.max(0, roundMoney(spent - limit)),
-        pct,
-        safeDailyLimit: roundMoney(remaining / remainingDaysInMonth),
-        paceStatus,
-        color: getCategoryAccentColor(cat, index)
-      };
-    })
-    .sort((a, b) => b.pct - a.pct);
+  const isHomeCurrencyActive = activeCurrency === baseHomeCurrency;
+  const budgetedCategories = isHomeCurrencyActive
+    ? categories
+        .filter((cat) => cat.type === 'expense' && Number(cat.monthly_budget) > 0)
+        .map((cat, index) => {
+          const spent = roundMoney(currentMonthCatTotals[cat.id] || 0);
+          const limit = Number(cat.monthly_budget);
+          const remaining = Math.max(0, roundMoney(limit - spent));
+          const pct = Math.round((spent / limit) * 100);
+          const paceStatus =
+            pct > 100 ? 'over' : pct > monthElapsedPct + 15 ? 'fast' : pct >= 80 ? 'watch' : 'on_track';
+          return {
+            id: cat.id,
+            name: cat.name,
+            icon: cat.icon || '💸',
+            spent,
+            limit,
+            remaining,
+            overBy: Math.max(0, roundMoney(spent - limit)),
+            pct,
+            safeDailyLimit: roundMoney(remaining / remainingDaysInMonth),
+            paceStatus,
+            color: getCategoryAccentColor(cat, index)
+          };
+        })
+        .sort((a, b) => b.pct - a.pct)
+    : [];
 
   const totalBudgetLimit = roundMoney(budgetedCategories.reduce((sum, item) => sum + item.limit, 0));
   const totalBudgetSpent = roundMoney(budgetedCategories.reduce((sum, item) => sum + item.spent, 0));
@@ -7672,12 +7964,12 @@ export function isColorDark(hex) {
 export function getContrastInkColor(hex, isDark = true) {
   const clean = String(hex || '').replace('#', '');
   const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return isDark ? '#0C0F14' : '#0F172A';
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return isDark ? '#120509' : '#240710';
   const lum = getRelativeLuminance(`#${full}`);
-  return lum > 0.179 ? (isDark ? '#0C0F14' : '#0F172A') : '#F8FAFC';
+  return lum > 0.179 ? (isDark ? '#120509' : '#240710') : '#FFFFFF';
 }
 
-export function pickBestContrastInk(bgHex, darkCandidate = '#0C0F14', lightCandidate = '#FFFFFF') {
+export function pickBestContrastInk(bgHex, darkCandidate = '#120509', lightCandidate = '#FFFFFF') {
   const darkHex = normalizeHex(darkCandidate);
   const lightHex = normalizeHex(lightCandidate);
   const darkRatio = getContrastRatio(bgHex, darkHex);
@@ -7713,447 +8005,491 @@ export function ensureAccessibleColor(fgHex, bgHex, minRatio = 4.5, darkTarget =
 }
 
 export const OBSIDIAN_PALETTE = {
-  canvas: '#0C0F14',
-  surface: '#151922',
-  elevated: '#1D2330',
-  well: '#10141C',
-  accent: '#2DD4BF',
-  textPrimary: '#F3F6FA',
-  textSecondary: '#A3AEBF',
-  textMuted: '#8692A6',
-  outline: '#06080B',
-  border: '#242B38',
-  borderStrong: '#333C4D',
-  income: '#34D399',
-  expense: '#FB7185',
-  transfer: '#FBBF24',
-  info: '#38BDF8',
-  incomeText: '#34D399',
-  expenseText: '#FB7185',
-  transferText: '#FBBF24',
-  infoText: '#38BDF8',
-  dockBg: '#191E29',
-  activeSurface: '#2DD4BF',
-  activeInk: '#061514',
-  textAccent: '#2DD4BF',
-  focus: '#2DD4BF',
+  canvas: '#120509',
+  surface: '#210A12',
+  elevated: '#2E0F1A',
+  well: '#18070D',
+  accent: '#FF4D79',
+  textPrimary: '#FFF5F7',
+  textSecondary: '#E5BDC8',
+  textMuted: '#C491A0',
+  outline: '#080103',
+  border: '#4D182A',
+  borderStrong: '#70243E',
+  income: '#00E676',
+  expense: '#FF4D6D',
+  transfer: '#FFC42E',
+  info: '#38C8FF',
+  incomeText: '#00E676',
+  expenseText: '#FF6B88',
+  transferText: '#FFD04D',
+  infoText: '#5CD6FF',
+  dockBg: '#270C15',
+  activeSurface: '#FF4D79',
+  activeInk: '#120509',
+  textAccent: '#FF668C',
+  focus: '#FF4D79',
   isSignatureLight: false
 };
 
 export const PORCELAIN_PALETTE = {
-  canvas: '#F4F7F9',
+  canvas: '#FAF0F3',
   surface: '#FFFFFF',
   elevated: '#FFFFFF',
-  well: '#E8EFF4',
-  accent: '#0F766E',
-  textPrimary: '#0F172A',
-  textSecondary: '#475569',
-  textMuted: '#5B687A',
-  outline: '#1E293B',
-  border: '#DDE4EC',
-  borderStrong: '#BCC7D6',
-  income: '#059669',
-  expense: '#E11D48',
-  transfer: '#D97706',
-  info: '#0284C7',
-  incomeText: '#047857',
-  expenseText: '#BE123C',
-  transferText: '#B45309',
-  infoText: '#0369A1',
+  well: '#F2DCE2',
+  accent: '#8C1034',
+  textPrimary: '#240710',
+  textSecondary: '#572434',
+  textMuted: '#6E3B4B',
+  outline: '#240710',
+  border: '#E5C3CD',
+  borderStrong: '#C48E9F',
+  income: '#007A4D',
+  expense: '#C8103B',
+  transfer: '#B54E00',
+  info: '#005EB8',
+  incomeText: '#006B47',
+  expenseText: '#B80D36',
+  transferText: '#9E4400',
+  infoText: '#0052A3',
   dockBg: '#FFFFFF',
-  activeSurface: '#0F766E',
+  activeSurface: '#8C1034',
   activeInk: '#FFFFFF',
-  textAccent: '#0F766E',
-  focus: '#0F766E',
+  textAccent: '#8C1034',
+  focus: '#8C1034',
   isSignatureLight: false
 };
 
 const LEGACY_PRESET_ALIASES = {
-  'preset:midnight-indigo': 'preset:tokyo-night',
-  'preset:amoled-oled': 'default',
-  'preset:cyber-cherry': 'preset:sakura-noir',
-  'preset:espresso-amber': 'preset:gruvbox',
-  'preset:nordic-pine': 'preset:everforest',
-  'preset:dracula-violet': 'preset:linear-violet',
-  'preset:warm-sand': 'preset:flexoki',
-  'preset:matcha-cream': 'preset:everforest',
-  'preset:lavender-cloud': 'preset:catppuccin',
-  'preset:ocean-breeze': 'preset:nord',
-  'preset:crimson-noir': 'preset:rose-pine'
+  'preset:midnight-indigo': 'preset:hyper-cobalt',
+  'preset:amoled-oled': 'preset:swiss-mono',
+  'preset:cyber-cherry': 'preset:hot-magenta',
+  'preset:espresso-amber': 'preset:solar-flare',
+  'preset:nordic-pine': 'preset:acid-emerald',
+  'preset:dracula-violet': 'preset:ultra-violet',
+  'preset:warm-sand': 'preset:golden-noir',
+  'preset:matcha-cream': 'preset:acid-emerald',
+  'preset:lavender-cloud': 'preset:ultra-violet',
+  'preset:ocean-breeze': 'preset:cyber-cyan',
+  'preset:crimson-noir': 'preset:crimson-pulse',
+  'preset:catppuccin': 'preset:ultra-violet',
+  'preset:rose-pine': 'preset:crimson-pulse',
+  'preset:tokyo-night': 'preset:hyper-cobalt',
+  'preset:nord': 'preset:cyber-cyan',
+  'preset:everforest': 'preset:acid-emerald',
+  'preset:gruvbox': 'preset:solar-flare',
+  'preset:linear-violet': 'preset:arctic-indigo',
+  'preset:kanagawa': 'preset:golden-noir',
+  'preset:flexoki': 'preset:inferno-orange',
+  'preset:cupertino': 'preset:swiss-mono',
+  'preset:sakura-noir': 'preset:hot-magenta'
 };
 
 export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'default',
     family: 'default',
-    name: 'Carbon Mint',
-    tagline: 'Modern graphite & serene teal',
+    name: 'Burgundy Noir',
+    tagline: 'Rich burgundy & crisp rose-crimson',
     nativeMode: 'dark',
     isSignature: true,
     dark: OBSIDIAN_PALETTE,
     light: PORCELAIN_PALETTE
   },
   {
-    id: 'catppuccin',
-    family: 'preset:catppuccin',
-    name: 'Catppuccin',
-    tagline: 'Mocha & Latte soothing pastels',
+    id: 'hyper-cobalt',
+    family: 'preset:hyper-cobalt',
+    name: 'Hyper Cobalt',
+    tagline: 'Pitch navy & electric blue',
     nativeMode: 'dark',
     dark: {
-      canvas: '#1E1E2E',
-      surface: '#26273A',
-      well: '#181825',
-      accent: '#CBA6F7',
-      textPrimary: '#CDD6F4',
-      outline: '#11111B',
-      border: '#313244',
-      income: '#A6E3A1',
-      expense: '#F38BA8',
-      transfer: '#F9E2AF',
-      info: '#89B4FA'
-    },
-    light: {
-      canvas: '#EFF1F5',
-      surface: '#FAFBFD',
-      well: '#E6E9EF',
-      accent: '#8839EF',
-      textPrimary: '#4C4F69',
-      outline: '#4C4F69',
-      border: '#CCD0DA',
-      income: '#40A02B',
-      expense: '#D20F39',
-      transfer: '#DF8E1D',
-      info: '#1E66F5'
-    }
-  },
-  {
-    id: 'rose-pine',
-    family: 'preset:rose-pine',
-    name: 'Rosé Pine',
-    tagline: 'Editorial plum, rose & dawn linen',
-    nativeMode: 'dark',
-    dark: {
-      canvas: '#191724',
-      surface: '#232033',
-      well: '#1F1D2E',
-      accent: '#EBBCBA',
-      textPrimary: '#E0DEF4',
-      outline: '#100F18',
-      border: '#332E47',
-      income: '#9CCFD8',
-      expense: '#EB6F92',
-      transfer: '#F6C177',
-      info: '#C4A7E7'
-    },
-    light: {
-      canvas: '#FAF4ED',
-      surface: '#FFFAF3',
-      well: '#F2E9E1',
-      accent: '#B4637A',
-      textPrimary: '#575279',
-      outline: '#464164',
-      border: '#DFDAD9',
-      income: '#286983',
-      expense: '#B4637A',
-      transfer: '#EA9D34',
-      info: '#907AA9'
-    }
-  },
-  {
-    id: 'tokyo-night',
-    family: 'preset:tokyo-night',
-    name: 'Tokyo Night',
-    tagline: 'Midnight cobalt & crisp silver day',
-    nativeMode: 'dark',
-    dark: {
-      canvas: '#1A1B26',
-      surface: '#24283B',
-      well: '#16161E',
-      accent: '#7AA2F7',
-      textPrimary: '#C0CAF5',
-      outline: '#0F1017',
-      border: '#323854',
-      income: '#9ECE6A',
-      expense: '#F7768E',
-      transfer: '#E0AF68',
-      info: '#7DCFFF'
-    },
-    light: {
-      canvas: '#E6E7ED',
-      surface: '#F7F8FB',
-      well: '#D9DBE4',
-      accent: '#2E7DE9',
-      textPrimary: '#24293F',
-      outline: '#24293F',
-      border: '#C4C8DA',
-      income: '#387068',
-      expense: '#C64343',
-      transfer: '#8C6C3E',
-      info: '#007197'
-    }
-  },
-  {
-    id: 'nord',
-    family: 'preset:nord',
-    name: 'Nord Frost',
-    tagline: 'Arctic slate & snow storm calm',
-    nativeMode: 'dark',
-    dark: {
-      canvas: '#242933',
-      surface: '#2E3440',
-      well: '#1F242D',
-      accent: '#88C0D0',
-      textPrimary: '#ECEFF4',
-      outline: '#181C24',
-      border: '#3B4252',
-      income: '#A3BE8C',
-      expense: '#BF616A',
-      transfer: '#EBCB8B',
-      info: '#81A1C1'
-    },
-    light: {
-      canvas: '#ECEFF4',
-      surface: '#F9FAFC',
-      well: '#E5E9F0',
-      accent: '#4C7699',
-      textPrimary: '#2E3440',
-      outline: '#2E3440',
-      border: '#D8DEE9',
-      income: '#5E8150',
-      expense: '#B3434E',
-      transfer: '#B57D2E',
-      info: '#5E81AC'
-    }
-  },
-  {
-    id: 'everforest',
-    family: 'preset:everforest',
-    name: 'Everforest',
-    tagline: 'Warm botanical moss & parchment',
-    nativeMode: 'dark',
-    dark: {
-      canvas: '#232A2E',
-      surface: '#2D353B',
-      well: '#1E2428',
-      accent: '#A7C080',
-      textPrimary: '#D3C6AA',
-      outline: '#171C1F',
-      border: '#3D484D',
-      income: '#83C092',
-      expense: '#E67E80',
-      transfer: '#DBBC7F',
-      info: '#7FBBB3'
-    },
-    light: {
-      canvas: '#F3EAD3',
-      surface: '#FDF6E3',
-      well: '#EAE0C8',
-      accent: '#5B8042',
-      textPrimary: '#3A464C',
-      outline: '#3A464C',
-      border: '#D8CEB8',
-      income: '#35A77C',
-      expense: '#C94E52',
-      transfer: '#B88326',
-      info: '#3A94C5'
-    }
-  },
-  {
-    id: 'gruvbox',
-    family: 'preset:gruvbox',
-    name: 'Gruvbox',
-    tagline: 'Retro espresso & sunlit sand',
-    nativeMode: 'dark',
-    dark: {
-      canvas: '#1D2021',
-      surface: '#282828',
-      well: '#181A1B',
-      accent: '#FABD2F',
-      textPrimary: '#EBDBB2',
-      outline: '#111213',
-      border: '#3C3836',
-      income: '#B8BB26',
-      expense: '#FB4934',
-      transfer: '#FE8019',
-      info: '#83A598'
-    },
-    light: {
-      canvas: '#F2E5BC',
-      surface: '#FBF1C7',
-      well: '#EBDBB2',
-      accent: '#AF3A03',
-      textPrimary: '#3C3836',
-      outline: '#3C3836',
-      border: '#D5C4A1',
-      income: '#79740E',
-      expense: '#9D0006',
-      transfer: '#B57614',
-      info: '#076678'
-    }
-  },
-  {
-    id: 'linear-violet',
-    family: 'preset:linear-violet',
-    name: 'Electric Violet',
-    tagline: 'Obsidian studio & crisp indigo',
-    nativeMode: 'dark',
-    dark: {
-      canvas: '#0B0D14',
-      surface: '#141724',
-      well: '#0F111B',
-      accent: '#8B7BFF',
-      textPrimary: '#F4F5FA',
-      outline: '#06070B',
-      border: '#252A3E',
-      income: '#34D399',
-      expense: '#FB7185',
-      transfer: '#FBBF24',
+      canvas: '#050812',
+      surface: '#0E1529',
+      well: '#090E1C',
+      accent: '#3B9EFF',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#203057',
+      income: '#00E676',
+      expense: '#FF4567',
+      transfer: '#FFB800',
       info: '#38BDF8'
     },
     light: {
-      canvas: '#F5F6FB',
+      canvas: '#EAF1FF',
       surface: '#FFFFFF',
-      well: '#EAECEF',
-      accent: '#5B52E6',
-      textPrimary: '#131624',
-      outline: '#1B1F33',
-      border: '#DFE2EE',
-      income: '#059669',
-      expense: '#E11D48',
-      transfer: '#D97706',
-      info: '#0284C7'
+      well: '#D7E4FF',
+      accent: '#004EEB',
+      textPrimary: '#081229',
+      outline: '#081229',
+      border: '#B8CCF5',
+      income: '#007A4D',
+      expense: '#D9043D',
+      transfer: '#B55000',
+      info: '#0056B3'
     }
   },
   {
-    id: 'kanagawa',
-    family: 'preset:kanagawa',
-    name: 'Kanagawa',
-    tagline: 'Sumi ink wave & lotus washi',
+    id: 'crimson-pulse',
+    family: 'preset:crimson-pulse',
+    name: 'Crimson Pulse',
+    tagline: 'Pitch noir & neon crimson',
     nativeMode: 'dark',
     dark: {
-      canvas: '#16161D',
-      surface: '#1F1F28',
-      well: '#121218',
-      accent: '#E6C384',
-      textPrimary: '#DCD7BA',
-      outline: '#0B0B10',
-      border: '#2A2A37',
-      income: '#98BB6C',
-      expense: '#E46876',
-      transfer: '#FFA066',
-      info: '#7E9CD8'
+      canvas: '#090507',
+      surface: '#170D12',
+      well: '#10090C',
+      accent: '#FF3366',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#3A1E2B',
+      income: '#00E676',
+      expense: '#FF4D79',
+      transfer: '#FFB800',
+      info: '#38C6FF'
     },
     light: {
-      canvas: '#F2ECBC',
-      surface: '#FAF6E2',
-      well: '#E7DBA0',
-      accent: '#4D699B',
-      textPrimary: '#2A2736',
-      outline: '#2A2736',
-      border: '#D5CEA3',
-      income: '#5E8046',
-      expense: '#C84053',
-      transfer: '#B36624',
-      info: '#4D699B'
-    }
-  },
-  {
-    id: 'flexoki',
-    family: 'preset:flexoki',
-    name: 'Flexoki Paper',
-    tagline: 'Inky charcoal & warm book paper',
-    nativeMode: 'light',
-    dark: {
-      canvas: '#100F0F',
-      surface: '#1C1B1A',
-      well: '#161514',
-      accent: '#DA702C',
-      textPrimary: '#CECDC3',
-      outline: '#080707',
-      border: '#282726',
-      income: '#879A39',
-      expense: '#D14D41',
-      transfer: '#D0A215',
-      info: '#4385BE'
-    },
-    light: {
-      canvas: '#F2F0E5',
-      surface: '#FFFCF0',
-      well: '#E6E4D9',
-      accent: '#BC5215',
-      textPrimary: '#100F0F',
-      outline: '#1C1B1A',
-      border: '#DAD8CE',
-      income: '#66800B',
-      expense: '#AF3029',
-      transfer: '#AD8301',
-      info: '#205EA6'
-    }
-  },
-  {
-    id: 'cupertino',
-    family: 'preset:cupertino',
-    name: 'Cupertino Sky',
-    tagline: 'Minimal charcoal & pure cloud',
-    nativeMode: 'light',
-    dark: {
-      canvas: '#111214',
-      surface: '#1C1D21',
-      well: '#16171A',
-      accent: '#3B9EFF',
-      textPrimary: '#F5F5F7',
-      outline: '#070809',
-      border: '#2C2E34',
-      income: '#30D158',
-      expense: '#FF453A',
-      transfer: '#FF9F0A',
-      info: '#64D2FF'
-    },
-    light: {
-      canvas: '#F2F2F7',
+      canvas: '#FFF0F3',
       surface: '#FFFFFF',
-      well: '#E5E5EA',
-      accent: '#0066CC',
-      textPrimary: '#1D1D1F',
-      outline: '#1D1D1F',
-      border: '#D1D1D6',
-      income: '#1D8F44',
-      expense: '#D70015',
-      transfer: '#C96A00',
-      info: '#0071A4'
+      well: '#FFE0E7',
+      accent: '#D9043D',
+      textPrimary: '#1A080D',
+      outline: '#1A080D',
+      border: '#F0BCC8',
+      income: '#007A4D',
+      expense: '#C80036',
+      transfer: '#B85200',
+      info: '#005EB8'
     }
   },
   {
-    id: 'sakura-noir',
-    family: 'preset:sakura-noir',
-    name: 'Cyber Rose',
-    tagline: 'Plum twilight & blush porcelain',
-    nativeMode: 'light',
+    id: 'solar-flare',
+    family: 'preset:solar-flare',
+    name: 'Solar Flare',
+    tagline: 'Deep carbon & blazing amber',
+    nativeMode: 'dark',
     dark: {
-      canvas: '#120E14',
-      surface: '#1D1722',
-      well: '#16121A',
-      accent: '#FB7185',
-      textPrimary: '#FAF3F6',
-      outline: '#09060B',
-      border: '#2E2536',
-      income: '#34D399',
-      expense: '#FF5470',
-      transfer: '#FBBF24',
-      info: '#60A5FA'
+      canvas: '#0A0805',
+      surface: '#19140C',
+      well: '#110E08',
+      accent: '#FFB700',
+      textPrimary: '#FFFDF7',
+      outline: '#000000',
+      border: '#3B2F1B',
+      income: '#22E582',
+      expense: '#FF4A5A',
+      transfer: '#FF9900',
+      info: '#38C8FF'
     },
     light: {
-      canvas: '#FDF4F6',
+      canvas: '#FFF6E5',
       surface: '#FFFFFF',
-      well: '#F7E4E9',
-      accent: '#D6285A',
-      textPrimary: '#24131B',
-      outline: '#24131B',
-      border: '#EED2DA',
-      income: '#059669',
-      expense: '#BE123C',
-      transfer: '#C26D0A',
-      info: '#0284C7'
+      well: '#FCEAD0',
+      accent: '#C44500',
+      textPrimary: '#1C1206',
+      outline: '#1C1206',
+      border: '#E6CFA8',
+      income: '#007A4D',
+      expense: '#CC0E33',
+      transfer: '#A84800',
+      info: '#005EB8'
+    }
+  },
+  {
+    id: 'ultra-violet',
+    family: 'preset:ultra-violet',
+    name: 'Ultra Violet',
+    tagline: 'Deep void & electric violet',
+    nativeMode: 'dark',
+    dark: {
+      canvas: '#080510',
+      surface: '#140E26',
+      well: '#0E0A1B',
+      accent: '#B366FF',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#2E2052',
+      income: '#00E676',
+      expense: '#FF4778',
+      transfer: '#FFC226',
+      info: '#38C6FF'
+    },
+    light: {
+      canvas: '#F3EEFF',
+      surface: '#FFFFFF',
+      well: '#E4D9FF',
+      accent: '#6D28D9',
+      textPrimary: '#140926',
+      outline: '#140926',
+      border: '#CCB9F5',
+      income: '#007A4D',
+      expense: '#CC0E3B',
+      transfer: '#B04E00',
+      info: '#005EB8'
+    }
+  },
+  {
+    id: 'cyber-cyan',
+    family: 'preset:cyber-cyan',
+    name: 'Cyber Cyan',
+    tagline: 'Abyssal black & laser cyan',
+    nativeMode: 'dark',
+    dark: {
+      canvas: '#040B0E',
+      surface: '#0C1A21',
+      well: '#071217',
+      accent: '#00E5FF',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#1B3A47',
+      income: '#00EB85',
+      expense: '#FF4D6D',
+      transfer: '#FFC226',
+      info: '#33D4FF'
+    },
+    light: {
+      canvas: '#E8FAFF',
+      surface: '#FFFFFF',
+      well: '#D1F2FC',
+      accent: '#006B87',
+      textPrimary: '#061B24',
+      outline: '#061B24',
+      border: '#A8DCEB',
+      income: '#007A4D',
+      expense: '#CC0E3B',
+      transfer: '#B04E00',
+      info: '#005A8C'
+    }
+  },
+  {
+    id: 'acid-emerald',
+    family: 'preset:acid-emerald',
+    name: 'Acid Emerald',
+    tagline: 'Pine pitch & neon jade',
+    nativeMode: 'dark',
+    dark: {
+      canvas: '#040C08',
+      surface: '#0B1D14',
+      well: '#07140E',
+      accent: '#00F080',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#1B422E',
+      income: '#00F080',
+      expense: '#FF4D6D',
+      transfer: '#FFC226',
+      info: '#38C6FF'
+    },
+    light: {
+      canvas: '#E9FDF2',
+      surface: '#FFFFFF',
+      well: '#D1F7E3',
+      accent: '#007544',
+      textPrimary: '#061F14',
+      outline: '#061F14',
+      border: '#A8E0C2',
+      income: '#007544',
+      expense: '#CC0E3B',
+      transfer: '#B04E00',
+      info: '#005EB8'
+    }
+  },
+  {
+    id: 'hot-magenta',
+    family: 'preset:hot-magenta',
+    name: 'Hot Magenta',
+    tagline: 'Pitch plum & electric pink',
+    nativeMode: 'dark',
+    dark: {
+      canvas: '#0B040A',
+      surface: '#1B0B19',
+      well: '#120711',
+      accent: '#FF47D1',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#401C3B',
+      income: '#00E676',
+      expense: '#FF4778',
+      transfer: '#FFC226',
+      info: '#38C6FF'
+    },
+    light: {
+      canvas: '#FFF0FA',
+      surface: '#FFFFFF',
+      well: '#FCDCF2',
+      accent: '#C00C82',
+      textPrimary: '#1F0618',
+      outline: '#1F0618',
+      border: '#EDB8DC',
+      income: '#007A4D',
+      expense: '#CC0E3B',
+      transfer: '#B04E00',
+      info: '#005EB8'
+    }
+  },
+  {
+    id: 'swiss-mono',
+    family: 'preset:swiss-mono',
+    name: 'Swiss Mono',
+    tagline: 'Pure OLED black & gallery white',
+    nativeMode: 'dark',
+    dark: {
+      canvas: '#000000',
+      surface: '#111113',
+      well: '#09090B',
+      accent: '#FFFFFF',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#2A2A30',
+      income: '#00E676',
+      expense: '#FF4557',
+      transfer: '#FFB800',
+      info: '#38BDF8'
+    },
+    light: {
+      canvas: '#EFEFF2',
+      surface: '#FFFFFF',
+      well: '#E0E0E6',
+      accent: '#09090B',
+      textPrimary: '#09090B',
+      outline: '#09090B',
+      border: '#C4C4CE',
+      income: '#007A4D',
+      expense: '#D90429',
+      transfer: '#B55000',
+      info: '#0056B3'
+    }
+  },
+  {
+    id: 'inferno-orange',
+    family: 'preset:inferno-orange',
+    name: 'Inferno Orange',
+    tagline: 'Volcanic black & neon orange',
+    nativeMode: 'dark',
+    dark: {
+      canvas: '#0B0604',
+      surface: '#1C100B',
+      well: '#130B07',
+      accent: '#FF6B2B',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#42261A',
+      income: '#00E676',
+      expense: '#FF4557',
+      transfer: '#FFB800',
+      info: '#38C6FF'
+    },
+    light: {
+      canvas: '#FFF2EB',
+      surface: '#FFFFFF',
+      well: '#FFE0D1',
+      accent: '#C93800',
+      textPrimary: '#1F0D06',
+      outline: '#1F0D06',
+      border: '#F0C0A8',
+      income: '#007A4D',
+      expense: '#CC0E33',
+      transfer: '#A84800',
+      info: '#005EB8'
+    }
+  },
+  {
+    id: 'golden-noir',
+    family: 'preset:golden-noir',
+    name: 'Golden Noir',
+    tagline: 'Rich onyx & molten gold',
+    nativeMode: 'light',
+    dark: {
+      canvas: '#090806',
+      surface: '#17150F',
+      well: '#100E0A',
+      accent: '#FFD026',
+      textPrimary: '#FFFDF5',
+      outline: '#000000',
+      border: '#383121',
+      income: '#00E676',
+      expense: '#FF4D6D',
+      transfer: '#FFAA00',
+      info: '#38C6FF'
+    },
+    light: {
+      canvas: '#FAF4E1',
+      surface: '#FFFFFF',
+      well: '#F0E6C8',
+      accent: '#8F5B00',
+      textPrimary: '#1A1405',
+      outline: '#1A1405',
+      border: '#DECFA6',
+      income: '#007A4D',
+      expense: '#CC0E33',
+      transfer: '#8F5B00',
+      info: '#005EB8'
+    }
+  },
+  {
+    id: 'arctic-indigo',
+    family: 'preset:arctic-indigo',
+    name: 'Arctic Indigo',
+    tagline: 'Deep indigo & electric periwinkle',
+    nativeMode: 'light',
+    dark: {
+      canvas: '#060712',
+      surface: '#101329',
+      well: '#0B0D1D',
+      accent: '#7A7DFF',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#242954',
+      income: '#00E676',
+      expense: '#FF4D79',
+      transfer: '#FFC226',
+      info: '#38C6FF'
+    },
+    light: {
+      canvas: '#EEF0FF',
+      surface: '#FFFFFF',
+      well: '#DCE0FF',
+      accent: '#3730D8',
+      textPrimary: '#0B0E29',
+      outline: '#0B0E29',
+      border: '#BEC4F5',
+      income: '#007A4D',
+      expense: '#CC0E3B',
+      transfer: '#B04E00',
+      info: '#005EB8'
+    }
+  },
+  {
+    id: 'max-verstappen',
+    family: 'preset:max-verstappen',
+    name: 'Max Verstappen',
+    tagline: 'Red Bull navy, Dutch orange & gold',
+    nativeMode: 'dark',
+    dark: {
+      canvas: '#050918',
+      surface: '#0D1736',
+      well: '#080F24',
+      accent: '#FF6A00',
+      textPrimary: '#FFFFFF',
+      outline: '#000000',
+      border: '#20336B',
+      income: '#00E676',
+      expense: '#FF2A3C',
+      transfer: '#FFD100',
+      info: '#29B6FF'
+    },
+    light: {
+      canvas: '#ECF2FF',
+      surface: '#FFFFFF',
+      well: '#DAE5FF',
+      accent: '#C44700',
+      textPrimary: '#081230',
+      outline: '#081230',
+      border: '#B8CBF5',
+      income: '#007A4D',
+      expense: '#D90429',
+      transfer: '#9E6200',
+      info: '#0056B3'
     }
   }
 ];
@@ -8167,7 +8503,7 @@ export function createStarterPalette(mode = 'dark') {
     canvas: base.canvas,
     surface: base.surface,
     well: base.well,
-    accent: mode === 'light' ? '#0F766E' : '#2DD4BF',
+    accent: mode === 'light' ? '#8C1034' : '#FF4D79',
     textPrimary: base.textPrimary,
     outline: base.outline,
     textMuted: null,
@@ -8182,7 +8518,7 @@ export function createStarterPalette(mode = 'dark') {
 export function deriveOppositePalette(sourcePalette, targetMode = 'light') {
   const src = sourcePalette || OBSIDIAN_PALETTE;
   const accentHsl = hexToHsl(src.accent || '#38BDF8');
-  const canvasHsl = hexToHsl(src.canvas || '#0C0F14');
+  const canvasHsl = hexToHsl(src.canvas || '#120509');
   const baseHue = canvasHsl.s > 8 ? canvasHsl.h : accentHsl.h;
 
   const preserveOptionals = {
@@ -8315,7 +8651,7 @@ function ensureTextContrastOnPair(rawText, surface, canvas, minRatio = 5.2) {
     text = ensureAccessibleColor(text, canvas, minRatio, '#0F172A', '#F8FAFC');
   }
   if (getContrastRatio(text, surface) < minRatio || getContrastRatio(text, canvas) < minRatio) {
-    const darkTry = '#0C0F14';
+    const darkTry = '#120509';
     const lightTry = '#F8FAFC';
     const darkMin = Math.min(getContrastRatio(darkTry, surface), getContrastRatio(darkTry, canvas));
     const lightMin = Math.min(getContrastRatio(lightTry, surface), getContrastRatio(lightTry, canvas));
@@ -8542,7 +8878,7 @@ function sanitizeSinglePalette(rawPalette, targetMode) {
     canvas: normalizeHex(p.canvas, fallback.canvas),
     surface: normalizeHex(p.surface, fallback.surface),
     well: normalizeHex(p.well, fallback.well),
-    accent: normalizeHex(p.accent, targetMode === 'light' ? '#0F766E' : '#2DD4BF'),
+    accent: normalizeHex(p.accent, targetMode === 'light' ? '#8C1034' : '#FF4D79'),
     textPrimary: normalizeHex(p.textPrimary, fallback.textPrimary),
     outline: normalizeHex(p.outline, fallback.outline),
     textMuted: sanitizeOptional(p.textMuted),
@@ -8805,7 +9141,7 @@ export function synthesizeFullPalette(rawPalette, { isSignatureLight = false, is
 
   const rawTextSecondary = rawPalette?.textSecondary
     ? normalizeHex(rawPalette.textSecondary)
-    : mixHex(textPrimary, surface, isDark ? 0.31 : 0.28);
+    : mixHex(textPrimary, surface, isDark ? 0.24 : 0.24);
   const secOnSurface = ensureAccessibleColor(rawTextSecondary, surface, 4.2, '#0F172A', '#F8FAFC');
   const textSecondary =
     getContrastRatio(secOnSurface, well) >= 4.2
@@ -8814,7 +9150,7 @@ export function synthesizeFullPalette(rawPalette, { isSignatureLight = false, is
 
   const rawTextMuted = rawPalette?.textMuted
     ? normalizeHex(rawPalette.textMuted)
-    : mixHex(textPrimary, surface, isDark ? 0.44 : 0.42);
+    : mixHex(textPrimary, surface, isDark ? 0.38 : 0.36);
   const mutedOnSurface = ensureAccessibleColor(rawTextMuted, surface, 3.6, '#0F172A', '#F8FAFC');
   const textMuted =
     getContrastRatio(mutedOnSurface, well) >= 3.5
@@ -8824,14 +9160,14 @@ export function synthesizeFullPalette(rawPalette, { isSignatureLight = false, is
   const border = rawPalette?.border
     ? normalizeHex(rawPalette.border)
     : isDark
-    ? mixHex(surface, textPrimary, 0.14)
-    : mixHex(surface, outline, 0.14);
+    ? mixHex(surface, textPrimary, 0.18)
+    : mixHex(surface, outline, 0.20);
 
   const borderStrong = rawPalette?.borderStrong
     ? normalizeHex(rawPalette.borderStrong)
     : isDark
-    ? mixHex(surface, textPrimary, 0.24)
-    : mixHex(surface, outline, 0.35);
+    ? mixHex(surface, textPrimary, 0.30)
+    : mixHex(surface, outline, 0.42);
 
   const income = normalizeHex(rawPalette?.income, baseDefaults.income);
   const expense = normalizeHex(rawPalette?.expense, baseDefaults.expense);
@@ -9132,12 +9468,12 @@ export function buildCssVarsForPalette(palette) {
     '--v-numpad-special-bg': isDark ? p.elevated : p.well,
     '--v-numpad-special-hover': isDark ? mixHex(p.elevated, p.textPrimary, 0.06) : mixHex(p.well, p.outline, 0.07),
     '--v-numpad-border': isDark ? p.outline : `rgba(${outlineRgb}, 0.85)`,
-    '--v-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.14)`,
-    '--v-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.35)`,
-    '--v-input-border': isDark ? p.border : `rgba(${outlineRgb}, 0.22)`,
-    '--v-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.1)`,
+    '--v-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.18)`,
+    '--v-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.40)`,
+    '--v-input-border': isDark ? p.border : `rgba(${outlineRgb}, 0.26)`,
+    '--v-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.14)`,
     '--v-dash-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.28)`,
-    '--v-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.14)`,
+    '--v-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.18)`,
     '--v-cta-idle-bg': isDark ? p.surface : p.well,
     '--v-cta-idle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.22)`,
     '--v-halo-accent-alpha': isDark ? '0.12' : '0.24',
@@ -10323,6 +10659,7 @@ let cachedSupabase = null;
 let cachedSupabaseConfig = '';
 const metaCache = new Map();
 const idempotencyCache = new Map();
+const idempotencyInflight = new Map();
 const rateBuckets = new Map();
 
 function getSupabaseClient(supabaseUrl, supabaseKey) {
@@ -10429,6 +10766,15 @@ async function readRequestBody(req) {
     if (Buffer.isBuffer(req.body)) {
       if (req.body.byteLength > MAX_BODY_BYTES) throw new PayloadTooLargeError();
       return req.body.toString('utf8');
+    }
+    if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) throw new PayloadTooLargeError();
+      return req.body;
+    }
+    if (typeof req.body === 'object') {
+      const serialized = JSON.stringify(req.body);
+      if (Buffer.byteLength(serialized, 'utf8') > MAX_BODY_BYTES) throw new PayloadTooLargeError();
+      return req.body;
     }
     return req.body;
   }
@@ -10760,7 +11106,7 @@ function storeIdempotencyCached(key, body) {
   idempotencyCache.set(key, { expiresAt: Date.now() + IDEMPOTENCY_TTL_MS, body });
 }
 
-async function commitShortcutEntry(supabase, res, { token, amount, account, category, type, note, idempotencyKey }) {
+async function executeShortcutRpc(supabase, { token, amount, account, category, type, note, idempotencyKey }) {
   // Embed [cat:Name] so client synchronization heals category_id if SQL RPC uses a fallback.
   const taggedNote = category ? (note ? `${note} [cat:${category}]` : `[cat:${category}]`) : note;
   const { data, error } = await supabase.rpc('shortcut_quick_log', {
@@ -10772,21 +11118,52 @@ async function commitShortcutEntry(supabase, res, { token, amount, account, cate
     p_note: taggedNote
   });
 
-  if (error) return res.status(500).send(`⚠️ ${error.message}`);
-  const summary = formatSummaryBanner(data, amount, account, category, type);
-  if (!data?.error) storeIdempotencyCached(idempotencyKey, summary);
-  return res.status(200).send(summary);
+  if (error) return { status: 500, body: `⚠️ ${error.message}` };
+  let parsedData = data;
+  if (typeof parsedData === 'string') {
+    try { parsedData = JSON.parse(parsedData); } catch {}
+  }
+  const summary = formatSummaryBanner(parsedData, amount, account, category, type);
+  if (!parsedData?.error) storeIdempotencyCached(idempotencyKey, summary);
+  return { status: 200, body: summary };
+}
+
+async function commitShortcutEntry(supabase, res, params) {
+  const { idempotencyKey } = params;
+  if (idempotencyKey) {
+    const replay = getIdempotencyCached(idempotencyKey);
+    if (replay) return res.status(200).send(replay);
+    const inflight = idempotencyInflight.get(idempotencyKey);
+    if (inflight) {
+      const shared = await inflight;
+      return res.status(shared.status).send(shared.body);
+    }
+    const promise = executeShortcutRpc(supabase, params).finally(() => {
+      idempotencyInflight.delete(idempotencyKey);
+    });
+    idempotencyInflight.set(idempotencyKey, promise);
+    const result = await promise;
+    return res.status(result.status).send(result.body);
+  }
+  const result = await executeShortcutRpc(supabase, params);
+  return res.status(result.status).send(result.body);
 }
 
 export function __resetShortcutCachesForTest() {
   metaCache.clear();
   idempotencyCache.clear();
+  idempotencyInflight.clear();
   rateBuckets.clear();
   cachedSupabase = null;
   cachedSupabaseConfig = '';
 }
 
 export default async function handler(req, res) {
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    setSecurityHeaders(res, 'application/json; charset=utf-8');
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
   const supabaseUrl = process.env.VITE_SUPABASE_URL;
   const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
 
@@ -10900,65 +11277,95 @@ export default async function handler(req, res) {
       return res.status(400).send('⚠️ Enter an amount (e.g. 150 cash food or +500 cash)');
     }
 
-    const meta = await fetchShortcutMetadata(supabase, cleanToken, { useCache: true });
+    let meta = await fetchShortcutMetadata(supabase, cleanToken, { useCache: true });
     if (meta.error) return res.status(meta.status).send(`⚠️ ${meta.error}`);
 
     const resolvedType = normalizeTransactionType(rawTypeArg, rawQuery, amountPick);
-    let remaining = rawQuery
+    const baseRemaining = rawQuery
       .replace(new RegExp(`(^|\\s)${escapeRegex(amountPick.rawToken)}(?=\\s|$)`), '$1')
       .replace(/^[+-]\s*/, '')
       .replace(/\b(spent|spend|expense|earned|earn|income)\b/gi, '')
       .trim();
 
-    const sortedAccounts = [...meta.accounts].sort((a, b) => String(b).length - String(a).length);
-    const matchedAccount =
-      sortedAccounts.find((acct) => {
+    const matchShorthandMeta = (activeMeta) => {
+      let rem = baseRemaining;
+      const sortedAccounts = [...activeMeta.accounts].sort((a, b) => String(b).length - String(a).length);
+      const foundAccount = sortedAccounts.find((acct) => {
         const raw = String(acct || '').trim().toLowerCase();
         const clean = normalizeForComparison(acct);
         return (
-          (raw && new RegExp(`(^|\\s)${escapeRegex(raw)}(?=\\s|$)`, 'i').test(remaining.toLowerCase())) ||
-          (clean && new RegExp(`(^|\\s)${escapeRegex(clean)}(?=\\s|$)`, 'i').test(normalizeForComparison(remaining)))
+          (raw && new RegExp(`(^|\\s)${escapeRegex(raw)}(?=\\s|$)`, 'i').test(rem.toLowerCase())) ||
+          (clean && new RegExp(`(^|\\s)${escapeRegex(clean)}(?=\\s|$)`, 'i').test(normalizeForComparison(rem)))
         );
-      }) || meta.accounts[0];
+      });
+      const matchedAcct = foundAccount || activeMeta.accounts[0];
 
-    if (sortedAccounts.includes(matchedAccount) && matchedAccount) {
-      const stripTarget = normalizeForComparison(matchedAccount) || String(matchedAccount).trim();
-      remaining = remaining
-        .replace(new RegExp(`(^|\\s)${escapeRegex(String(matchedAccount).trim())}(?=\\s|$)`, 'ig'), '$1')
-        .replace(new RegExp(`(^|\\s)${escapeRegex(stripTarget)}(?=\\s|$)`, 'ig'), '$1')
-        .trim();
-    }
-
-    const sortedCategories = [...meta.categories].sort((a, b) => String(b).length - String(a).length);
-    let matchedFull = false;
-    const foundCategory = sortedCategories.find((cat) => {
-      const fullClean = normalizeForComparison(cat);
-      if (!fullClean) return false;
-      const firstWord = fullClean.split(/[\s&/]+/)[0];
-      if (remaining.toLowerCase().includes(fullClean)) {
-        matchedFull = true;
-        return true;
+      if (foundAccount) {
+        const stripTarget = normalizeForComparison(foundAccount) || String(foundAccount).trim();
+        rem = rem
+          .replace(new RegExp(`(^|\\s)${escapeRegex(String(foundAccount).trim())}(?=\\s|$)`, 'ig'), '$1')
+          .replace(new RegExp(`(^|\\s)${escapeRegex(stripTarget)}(?=\\s|$)`, 'ig'), '$1')
+          .trim();
       }
-      if (firstWord.length >= 3 && new RegExp(`\\b${escapeRegex(firstWord)}\\b`, 'i').test(remaining)) {
-        matchedFull = false;
-        return true;
-      }
-      return false;
-    });
 
-    let matchedCategory;
-    if (foundCategory) {
-      matchedCategory = foundCategory;
-      const tokenPattern = matchedFull
-        ? new RegExp(escapeRegex(String(foundCategory).trim()), 'ig')
-        : new RegExp(`\\b${escapeRegex(normalizeForComparison(foundCategory).split(/[\s&/]+/)[0])}\\b`, 'i');
-      remaining = remaining.replace(tokenPattern, '').trim();
-    } else {
-      matchedCategory =
-        resolvedType === 'income'
-          ? meta.categories.find((c) => INCOME_CATEGORY_PATTERN.test(String(c))) || 'Income & Allowance'
-          : meta.categories[0];
+      const sortedCategories = [...activeMeta.categories].sort((a, b) => String(b).length - String(a).length);
+      let matchedFull = false;
+      const foundCategory = sortedCategories.find((cat) => {
+        const fullClean = normalizeForComparison(cat);
+        if (!fullClean) return false;
+        const firstWord = fullClean.split(/[\s&/]+/)[0];
+        const fullBoundaryRegex = new RegExp(`(^|\\s)${escapeRegex(fullClean)}(?=\\s|$)`, 'i');
+        if (fullBoundaryRegex.test(rem) || fullBoundaryRegex.test(normalizeForComparison(rem))) {
+          matchedFull = true;
+          return true;
+        }
+        if (firstWord.length >= 3 && new RegExp(`\\b${escapeRegex(firstWord)}\\b`, 'i').test(rem)) {
+          matchedFull = false;
+          return true;
+        }
+        return false;
+      });
+
+      let matchedCat;
+      if (foundCategory) {
+        matchedCat = foundCategory;
+        const fullClean = normalizeForComparison(foundCategory);
+        const firstWord = fullClean.split(/[\s&/]+/)[0];
+        if (matchedFull) {
+          rem = rem
+            .replace(new RegExp(`(^|\\s)${escapeRegex(String(foundCategory).trim())}(?=\\s|$)`, 'ig'), '$1')
+            .replace(new RegExp(`(^|\\s)${escapeRegex(fullClean)}(?=\\s|$)`, 'ig'), '$1')
+            .trim();
+        } else if (firstWord) {
+          rem = rem.replace(new RegExp(`\\b${escapeRegex(firstWord)}\\b`, 'i'), '').trim();
+        }
+      } else {
+        matchedCat =
+          resolvedType === 'income'
+            ? activeMeta.categories.find((c) => INCOME_CATEGORY_PATTERN.test(String(c))) || 'Income & Allowance'
+            : activeMeta.categories.find((c) => !INCOME_CATEGORY_PATTERN.test(String(c))) ||
+              activeMeta.categories[0] ||
+              'Food & Drinks';
+      }
+
+      return {
+        matchedAccount: matchedAcct,
+        matchedCategory: matchedCat,
+        remaining: rem,
+        accountMatched: Boolean(foundAccount),
+        categoryMatched: Boolean(foundCategory)
+      };
+    };
+
+    let parsed = matchShorthandMeta(meta);
+    if (meta.fromCache && baseRemaining && (!parsed.accountMatched || !parsed.categoryMatched)) {
+      const freshMeta = await fetchShortcutMetadata(supabase, cleanToken, { useCache: false });
+      if (!freshMeta.error) {
+        meta = freshMeta;
+        parsed = matchShorthandMeta(meta);
+      }
     }
+    const { matchedAccount, matchedCategory, remaining } = parsed;
 
     return commitShortcutEntry(supabase, res, {
       token: cleanToken,
@@ -11588,12 +11995,14 @@ export function SplitSharePicker({
   theme,
   totalAmount,
   currencySymbol,
+  decimals = 2,
   splitState,
   onChange,
   compact = false,
   settledFloor = 0,
   splitPeople = []
 }) {
+  const amountStep = decimals === 0 ? '1' : decimals === 3 ? '0.001' : '0.01';
   const preview = computeSplitShareFromPreset(totalAmount, splitState);
   const customDivisor = Math.max(2, Math.min(99, Math.floor(Number(splitState.divisor) || 5)));
   const isCustomN = splitState.mode === 'fraction' && Boolean(splitState.isCustomN);
@@ -11740,7 +12149,7 @@ export function SplitSharePicker({
           <input
             type="number"
             inputMode="decimal"
-            step="0.01"
+            step={amountStep}
             min="0"
             placeholder="0"
             aria-label="Your share amount"
@@ -12050,6 +12459,7 @@ import {
   DEFAULT_RATES_USD,
   formatCurrencyAmount,
   getCurrencyMeta,
+  getExchangeRate,
   normalizeCurrencyCode
 } from '../currencies';
 import {
@@ -12223,6 +12633,15 @@ export function KeypadTab({
   const isCrossCurrencyTransfer =
     entryType === 'transfer' && Boolean(destinationAccount) && activeCurrency !== destCurrency;
   const effectiveRates = fxRates || DEFAULT_RATES_USD;
+  const liveFxRate = isCrossCurrencyTransfer
+    ? getExchangeRate(activeCurrency, destCurrency, effectiveRates)
+    : 1;
+  const formattedFxRate =
+    liveFxRate >= 100
+      ? liveFxRate.toFixed(2)
+      : liveFxRate >= 1
+      ? liveFxRate.toFixed(4).replace(/\.?0+$/, '')
+      : liveFxRate.toFixed(6).replace(/\.?0+$/, '');
   const convertedEstimate =
     isCrossCurrencyTransfer && numericAmount > 0
       ? convertCurrencyAmount(numericAmount, activeCurrency, destCurrency, effectiveRates)
@@ -12368,10 +12787,11 @@ export function KeypadTab({
                   {privacyMode
                     ? `${txMeta.symbol}•••`
                     : isCrossTransfer
-                    ? `-${formatCurrencyAmount(tx.amount || 0, txCurrency)} → +${formatCurrencyAmount(txReceive, txDestCurr)}`
+                    ? `-${formatCurrencyAmount(tx.amount || 0, txCurrency, { signed: false })} → +${formatCurrencyAmount(txReceive, txDestCurr, { signed: false })}`
                     : `${tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : ''}${formatCurrencyAmount(
                         tx.amount || 0,
-                        txCurrency
+                        txCurrency,
+                        { signed: false }
                       )}`}
                 </span>
               </button>
@@ -12567,6 +12987,7 @@ export function KeypadTab({
                 splitState={splitConfig}
                 onChange={setSplitConfig}
                 compact
+                decimals={activeCurrencyMeta.decimals}
                 splitPeople={splitSummary?.knownSplitPeople || []}
               />
             </div>
@@ -12723,7 +13144,7 @@ export function KeypadTab({
                       Receive in {destinationAccount.name} ({destCurrencyMeta.code})
                     </p>
                     <p className={`text-[10.5px] font-medium ${theme.textMuted}`}>
-                      {hasMultipleCurrencies ? `1 ${activeCurrencyMeta.code} ≈ ${destCurrencyMeta.symbol}${convertCurrencyAmount(1, activeCurrency, destCurrency, effectiveRates)}` : ''}
+                      {hasMultipleCurrencies ? `1 ${activeCurrencyMeta.code} ≈ ${destCurrencyMeta.symbol}${formattedFxRate}` : ''}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -12744,7 +13165,7 @@ export function KeypadTab({
                       <span className={`text-xs font-display font-bold ${theme.textMuted}`}>{destCurrencyMeta.symbol}</span>
                       <input
                         type="number"
-                        step={destCurrencyMeta.decimals === 0 ? '1' : '0.01'}
+                        step={destCurrencyMeta.decimals === 0 ? '1' : destCurrencyMeta.decimals === 3 ? '0.001' : '0.01'}
                         min="0"
                         aria-label={`Receive amount in ${destCurrencyMeta.code}`}
                         placeholder={numericAmount > 0 ? String(convertedEstimate) : '0'}
@@ -13302,6 +13723,17 @@ export function InsightsTab({
   const splitRecoveryPct =
     analyticsData.owedCreatedInPeriod > 0
       ? Math.min(100, Math.round((analyticsData.totalSettledInPeriod / analyticsData.owedCreatedInPeriod) * 100))
+      : analyticsData.totalSettledInPeriod > 0 && activeCurrencyPendingOwed > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (analyticsData.totalSettledInPeriod /
+              (analyticsData.totalSettledInPeriod + activeCurrencyPendingOwed)) *
+              100
+          )
+        )
+      : activeCurrencyPendingOwed > 0
+      ? 0
       : 100;
 
   const hasActivity = analyticsData.filteredTx.length > 0;
@@ -13713,7 +14145,7 @@ export function InsightsTab({
                       )}
                     </div>
                     <p className={`text-sm font-display font-bold tabular-nums mt-0.5 truncate ${theme.incomeText}`}>
-                      +{formatAmount(analyticsData.totalIncome)}
+                      +{formatAmount(analyticsData.totalIncome, { signed: false })}
                     </p>
                   </div>
 
@@ -14077,7 +14509,7 @@ export function InsightsTab({
                     <div className="flex items-center justify-between gap-1">
                       <span className={theme.textMuted}>Reimbursed</span>
                       <span className={`font-display font-bold tabular-nums ${theme.incomeText}`}>
-                        +{formatAmount(analyticsData.totalSettledInPeriod)}
+                        +{formatAmount(analyticsData.totalSettledInPeriod, { signed: false })}
                       </span>
                     </div>
                   )}
@@ -14153,7 +14585,7 @@ export function InsightsTab({
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0 pl-2">
                             <span className={`text-xs font-display font-bold tabular-nums ${theme.textPrimary}`}>
-                              -{formatAmount(personalAmt)}
+                              -{formatAmount(personalAmt, { signed: false })}
                             </span>
                             <span className={`text-sm font-bold opacity-45 ${theme.textMuted}`} aria-hidden="true">›</span>
                           </div>
@@ -14517,8 +14949,8 @@ export function InsightsTab({
                           </div>
                           <ProgressBar theme={theme} percentage={Math.max(4, account.expenseSharePct)} fillColor={account.color} heightClass="h-2" />
                           <div className={`flex items-center justify-between text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
-                            <span className={theme.incomeText}>In +{formatAmount(account.inflow)}</span>
-                            <span className={theme.expenseText}>Out -{formatAmount(account.outflow)}</span>
+                            <span className={theme.incomeText}>In +{formatAmount(account.inflow, { signed: false })}</span>
+                            <span className={theme.expenseText}>Out -{formatAmount(account.outflow, { signed: false })}</span>
                             <span>{account.expenseSharePct}% share</span>
                           </div>
                         </div>
@@ -14535,7 +14967,7 @@ export function InsightsTab({
                         <div className="flex items-center justify-between">
                           <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Income Sources</h4>
                           <span className={`text-xs font-display font-bold tabular-nums ${theme.incomeText}`}>
-                            +{formatAmount(analyticsData.totalIncome)}
+                            +{formatAmount(analyticsData.totalIncome, { signed: false })}
                           </span>
                         </div>
                         <div className="space-y-1.5">
@@ -14545,7 +14977,7 @@ export function InsightsTab({
                                 {inc.icon} {inc.name}
                               </span>
                               <span className={`font-display font-bold ${theme.incomeText}`}>
-                                +{formatAmount(inc.amount)} ({inc.pct}%)
+                                +{formatAmount(inc.amount, { signed: false })} ({inc.pct}%)
                               </span>
                             </div>
                           ))}
@@ -14556,7 +14988,7 @@ export function InsightsTab({
                     {hasSplitLedgerActivity && (
                       <div className={`${analyticsData.incomeBreakdown?.length > 0 ? `pt-2.5 border-t border-dashed ${theme.divider}` : ''} space-y-1.5`}>
                         <div className="flex items-center justify-between text-xs">
-                          <h4 className={`font-display font-bold ${theme.textPrimary}`}>🤝 Split Recovery</h4>
+                          <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>🤝 Split Recovery</h4>
                           <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
                             {splitRecoveryPct}% recovered
                           </span>
@@ -14564,7 +14996,7 @@ export function InsightsTab({
                         <ProgressBar theme={theme} percentage={splitRecoveryPct} fillColor={theme.incomeHex} heightClass="h-2" />
                         <div className={`flex items-center justify-between text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
                           <span>Created: {formatAmount(analyticsData.owedCreatedInPeriod)}</span>
-                          <span className={theme.incomeText}>Settled: +{formatAmount(analyticsData.totalSettledInPeriod)}</span>
+                          <span className={theme.incomeText}>Settled: +{formatAmount(analyticsData.totalSettledInPeriod, { signed: false })}</span>
                           <span className={theme.transferText}>Pending: {formatAmount(activeCurrencyPendingOwed)}</span>
                         </div>
                         {activeCurrencyPersonSplits.length > 0 && (
@@ -15382,6 +15814,10 @@ import {
   SplitSharePicker
 } from './Controls';
 
+function getCurrencyStep(decimals) {
+  return decimals === 0 ? '1' : decimals === 3 ? '0.001' : '0.01';
+}
+
 function formatLocalDateInput(isoTimestamp) {
   const date = isoTimestamp ? new Date(isoTimestamp) : new Date();
   const valid = !isNaN(date.getTime()) ? date : new Date();
@@ -15459,8 +15895,8 @@ export function AccountModal({
           </label>
           <input
             type="number"
-            step={activeCurrencyMeta.decimals === 0 ? '1' : '0.01'}
-            placeholder={activeCurrencyMeta.decimals === 0 ? '0' : '0.00'}
+            step={getCurrencyStep(activeCurrencyMeta.decimals)}
+            placeholder={activeCurrencyMeta.decimals === 0 ? '0' : activeCurrencyMeta.decimals === 3 ? '0.000' : '0.00'}
             value={balanceInput}
             onChange={(e) => setBalanceInput(e.target.value)}
             className={`w-full rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold tabular-nums focus:outline-none ${theme.input}`}
@@ -15695,6 +16131,17 @@ export function TransactionModal({
   const parentSplitTx = isSettlement
     ? allTransactions.find((item) => item.id === transaction.split_parent_id) || null
     : null;
+  const parentSplitCurrency = parentSplitTx
+    ? normalizeCurrencyCode(
+        parentSplitTx.currency || wallets.find((w) => w.id === parentSplitTx.wallet_id)?.currency || homeCurrency,
+        homeCurrency
+      )
+    : null;
+  const settlementMatchedWallets =
+    isSettlement && parentSplitCurrency
+      ? wallets.filter((w) => normalizeCurrencyCode(w.currency || homeCurrency, homeCurrency) === parentSplitCurrency)
+      : wallets;
+  const visibleSourceWallets = settlementMatchedWallets.length > 0 ? settlementMatchedWallets : wallets;
   const existingSplitInfo =
     transaction.type === 'expense' ? splitSummary?.splitInfoById?.get(transaction.id) || null : null;
   const existingSettledAmount = existingSplitInfo?.settledAmount || 0;
@@ -15853,7 +16300,8 @@ export function TransactionModal({
           </label>
           <input
             type="number"
-            step={sourceMeta.decimals === 0 ? '1' : '0.01'}
+            step={getCurrencyStep(sourceMeta.decimals)}
+            min={getCurrencyStep(sourceMeta.decimals)}
             value={amountInput}
             onChange={(e) => {
               setAmountInput(e.target.value);
@@ -15895,7 +16343,7 @@ export function TransactionModal({
           )}
         </div>
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-2 pt-0.5">
-          {wallets.map((w, index) => (
+          {visibleSourceWallets.map((w, index) => (
             <SelectionChip
               key={w.id}
               theme={theme}
@@ -15996,8 +16444,8 @@ export function TransactionModal({
               </div>
               <input
                 type="number"
-                step={destMeta.decimals === 0 ? '1' : '0.01'}
-                min="0.01"
+                step={getCurrencyStep(destMeta.decimals)}
+                min={getCurrencyStep(destMeta.decimals)}
                 value={receiveInput}
                 onChange={(e) => {
                   setReceiveTouched(true);
@@ -16071,6 +16519,7 @@ export function TransactionModal({
               theme={theme}
               totalAmount={parsedAmount}
               currencySymbol={activeSymbol}
+              decimals={sourceMeta.decimals}
               splitState={splitState}
               onChange={setSplitState}
               settledFloor={existingSettledAmount}
@@ -16119,7 +16568,7 @@ export function TransactionModal({
                           {formatDayGroupLabel(item.created_at)} · {acct?.icon} {acct?.name || 'Account'}
                         </span>
                         <span className={`font-display font-bold tabular-nums shrink-0 ${theme.incomeText}`}>
-                          +{formatCurrencyAmount(item.amount || 0, acctCurr)} ›
+                          +{formatCurrencyAmount(item.amount || 0, acctCurr, { signed: false })} ›
                         </span>
                       </button>
                     );
@@ -16182,8 +16631,8 @@ export function TransactionModal({
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="number"
-                        step={sourceMeta.decimals === 0 ? '1' : '0.01'}
-                        min="0.01"
+                        step={getCurrencyStep(sourceMeta.decimals)}
+                        min={getCurrencyStep(sourceMeta.decimals)}
                         max={existingSplitInfo.pendingOwed}
                         aria-label="Payback amount"
                         value={settleAmount}
@@ -16216,7 +16665,7 @@ export function TransactionModal({
                       onClick={handleConfirmSettle}
                       className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
                     >
-                      Confirm +{formatCurrencyAmount(roundMoney(parseFloat(settleAmount) || 0), settleCurrency)}
+                      Confirm +{formatCurrencyAmount(roundMoney(parseFloat(settleAmount) || 0), settleCurrency, { signed: false })}
                     </button>
                   </div>
                 ))}
@@ -16272,84 +16721,84 @@ export function TransactionModal({
   }
 
   :root {
-    --v-canvas: #0C0F14;
-    --v-canvas-rgb: 12, 15, 20;
-    --v-surface: #151922;
-    --v-surface-rgb: 21, 25, 34;
-    --v-elevated: #1D2330;
-    --v-well: #10141C;
-    --v-accent: #2DD4BF;
-    --v-accent-rgb: 45, 212, 191;
-    --v-text-primary: #F3F6FA;
-    --v-text-primary-rgb: 243, 246, 250;
-    --v-text-secondary: #A3AEBF;
-    --v-text-muted: #8692A6;
-    --v-text-accent: #2DD4BF;
-    --v-outline: #06080B;
-    --v-outline-rgb: 6, 8, 11;
-    --v-border: #242B38;
-    --v-border-strong: #333C4D;
-    --v-active-surface: #2DD4BF;
-    --v-active-ink: #061514;
-    --v-focus: #2DD4BF;
-    --v-dock-bg: #191E29;
-    --v-lens-bg: #2DD4BF;
-    --v-lens-ink: #061514;
-    --v-income: #34D399;
-    --v-income-rgb: 52, 211, 153;
-    --v-income-text: #34D399;
-    --v-on-income: #06080B;
-    --v-expense: #FB7185;
-    --v-expense-rgb: 251, 113, 133;
-    --v-expense-text: #FB7185;
-    --v-on-expense: #06080B;
-    --v-transfer: #FBBF24;
-    --v-transfer-rgb: 251, 191, 36;
-    --v-transfer-text: #FBBF24;
-    --v-on-transfer: #06080B;
-    --v-info: #38BDF8;
-    --v-info-rgb: 56, 189, 248;
-    --v-info-text: #38BDF8;
-    --v-on-info: #06080B;
-    --v-on-accent: #06080B;
+    --v-canvas: #120509;
+    --v-canvas-rgb: 18, 5, 9;
+    --v-surface: #210A12;
+    --v-surface-rgb: 33, 10, 18;
+    --v-elevated: #2E0F1A;
+    --v-well: #18070D;
+    --v-accent: #FF4D79;
+    --v-accent-rgb: 255, 77, 121;
+    --v-text-primary: #FFF5F7;
+    --v-text-primary-rgb: 255, 245, 247;
+    --v-text-secondary: #E5BDC8;
+    --v-text-muted: #C491A0;
+    --v-text-accent: #FF668C;
+    --v-outline: #080103;
+    --v-outline-rgb: 8, 1, 3;
+    --v-border: #4D182A;
+    --v-border-strong: #70243E;
+    --v-active-surface: #FF4D79;
+    --v-active-ink: #120509;
+    --v-focus: #FF4D79;
+    --v-dock-bg: #270C15;
+    --v-lens-bg: #FF4D79;
+    --v-lens-ink: #120509;
+    --v-income: #00E676;
+    --v-income-rgb: 0, 230, 118;
+    --v-income-text: #00E676;
+    --v-on-income: #080103;
+    --v-expense: #FF4D6D;
+    --v-expense-rgb: 255, 77, 109;
+    --v-expense-text: #FF6B88;
+    --v-on-expense: #080103;
+    --v-transfer: #FFC42E;
+    --v-transfer-rgb: 255, 196, 46;
+    --v-transfer-text: #FFD04D;
+    --v-on-transfer: #080103;
+    --v-info: #38C8FF;
+    --v-info-rgb: 56, 200, 255;
+    --v-info-text: #5CD6FF;
+    --v-on-info: #080103;
+    --v-on-accent: #080103;
     --v-sheen: linear-gradient(180deg, rgba(247, 248, 250, 0.05) 0%, rgba(247, 248, 250, 0) 48%);
-    --v-card-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.04), 0 2px 0 #06080B;
-    --v-elevated-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.06), 0 3px 0 #06080B;
-    --v-elevated-shadow-active: 0 1px 0 #06080B;
-    --v-hero-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.06), 0 5px 0 #06080B;
-    --v-pill-idle-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.04), 0 2px 0 #06080B;
-    --v-pill-active-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 3px 0 #06080B;
-    --v-pill-active-shadow-pressed: 0 1px 0 #06080B;
-    --v-numpad-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.08), 0 3px 0 #06080B;
-    --v-primary-btn-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 4px 0 #06080B;
-    --v-primary-btn-shadow-active: 0 2px 0 #06080B;
-    --v-dock-shadow: inset 0 1.5px 0 rgba(247, 248, 250, 0.1), 0 4px 0 #06080B, 0 14px 32px rgba(0, 0, 0, 0.62);
-    --v-lens-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 2px 0 #06080B;
-    --v-sheet-shadow: 0 8px 0 #06080B;
+    --v-card-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.04), 0 2px 0 #080103;
+    --v-elevated-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.06), 0 3px 0 #080103;
+    --v-elevated-shadow-active: 0 1px 0 #080103;
+    --v-hero-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.06), 0 5px 0 #080103;
+    --v-pill-idle-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.04), 0 2px 0 #080103;
+    --v-pill-active-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 3px 0 #080103;
+    --v-pill-active-shadow-pressed: 0 1px 0 #080103;
+    --v-numpad-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.08), 0 3px 0 #080103;
+    --v-primary-btn-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 4px 0 #080103;
+    --v-primary-btn-shadow-active: 0 2px 0 #080103;
+    --v-dock-shadow: inset 0 1.5px 0 rgba(247, 248, 250, 0.1), 0 4px 0 #080103, 0 14px 32px rgba(0, 0, 0, 0.62);
+    --v-lens-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.4), 0 2px 0 #080103;
+    --v-sheet-shadow: 0 8px 0 #080103;
     --v-app-frame-shadow: 0 12px 48px rgba(0, 0, 0, 0.65);
     --v-input-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.4);
     --v-seg-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.45);
-    --v-auth-frame-shadow: 0 14px 48px rgba(0, 0, 0, 0.55), 0 6px 0 #06080B;
-    --v-list-hover: #1D2330;
-    --v-numpad-special-text: #2DD4BF;
-    --v-numpad-special-bg: #1D2330;
-    --v-numpad-special-hover: #252C3B;
-    --v-numpad-border: #06080B;
-    --v-card-border: #242B38;
-    --v-elevated-border: #333C4D;
-    --v-input-border: #242B38;
-    --v-subtle-border: #242B38;
-    --v-dash-border: #333C4D;
-    --v-divider: #242B38;
-    --v-cta-idle-bg: #151922;
-    --v-cta-idle-border: #242B38;
+    --v-auth-frame-shadow: 0 14px 48px rgba(0, 0, 0, 0.55), 0 6px 0 #080103;
+    --v-list-hover: #2E0F1A;
+    --v-numpad-special-text: #FF668C;
+    --v-numpad-special-bg: #2E0F1A;
+    --v-numpad-special-hover: #3B1523;
+    --v-numpad-border: #080103;
+    --v-card-border: #4D182A;
+    --v-elevated-border: #70243E;
+    --v-input-border: #4D182A;
+    --v-subtle-border: #4D182A;
+    --v-dash-border: #70243E;
+    --v-divider: #4D182A;
+    --v-cta-idle-bg: #210A12;
+    --v-cta-idle-border: #4D182A;
     --v-halo-accent-alpha: 0.12;
     --v-halo-info-alpha: 0.05;
-    --v-handle-color: rgba(134, 146, 166, 0.45);
-    --v-nav-lens-border: #06080B;
-    --v-badge-on-outline: #2DD4BF;
-    --v-edit-idle-bg: #1D2330;
-    --v-edit-idle-hover: #2DD4BF;
+    --v-handle-color: rgba(196, 145, 160, 0.45);
+    --v-nav-lens-border: #080103;
+    --v-badge-on-outline: #FF4D79;
+    --v-edit-idle-bg: #2E0F1A;
+    --v-edit-idle-hover: #FF668C;
     --v-dock-bottom: max(10px, env(safe-area-inset-bottom, 0px));
     --v-lens-top-offset: 1px;
     --v-lens-bottom-offset: 2px;
@@ -16377,7 +16826,7 @@ export function TransactionModal({
     overflow: hidden;
     overscroll-behavior: none;
     overscroll-behavior-x: none;
-    background-color: var(--v-canvas, #0C0F14);
+    background-color: var(--v-canvas, #120509);
   }
 
   @media (display-mode: standalone) {
@@ -16433,7 +16882,7 @@ export function TransactionModal({
   }
 
   :focus-visible {
-    outline: 2px solid var(--v-focus, #2DD4BF);
+    outline: 2px solid var(--v-focus, #FF4D79);
     outline-offset: 2px;
   }
 }
@@ -17338,20 +17787,22 @@ html[data-surface-style='flat'] .v-list-row {
 
           var rawPaintCache = localStorage.getItem('tapx_theme_paint_v1');
           if (rawPaintCache) {
-            var paintCache = JSON.parse(rawPaintCache);
-            var variant = paintCache && paintCache.family === normalizedFamily ? paintCache[effectiveMode] : null;
-            if (variant && variant.canvasHex) {
-              isDark = Boolean(variant.isDark);
-              backgroundHex = variant.canvasHex;
-              if (variant.vars && typeof variant.vars === 'object') {
-                var rootStyle = document.documentElement.style;
-                for (var key in variant.vars) {
-                  if (Object.prototype.hasOwnProperty.call(variant.vars, key)) {
-                    rootStyle.setProperty(key, variant.vars[key]);
+            try {
+              var paintCache = JSON.parse(rawPaintCache);
+              var variant = paintCache && paintCache.family === normalizedFamily ? paintCache[effectiveMode] : null;
+              if (variant && variant.canvasHex) {
+                isDark = Boolean(variant.isDark);
+                backgroundHex = variant.canvasHex;
+                if (variant.vars && typeof variant.vars === 'object') {
+                  var rootStyle = document.documentElement.style;
+                  for (var key in variant.vars) {
+                    if (Object.prototype.hasOwnProperty.call(variant.vars, key)) {
+                      rootStyle.setProperty(key, variant.vars[key]);
+                    }
                   }
                 }
               }
-            }
+            } catch (e) {}
           }
 
           document.documentElement.style.setProperty('--v-canvas', backgroundHex);
@@ -17730,15 +18181,15 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="h-full w-full bg-[#0E0F13] text-[#A8B0C2] flex flex-col items-center justify-center p-6 max-w-md mx-auto text-center space-y-4 overflow-hidden">
-          <p className="text-base font-display font-bold text-[#F7F8FA]">Application Error</p>
-          <p className="text-xs text-[#FF5470] bg-[#171920] border border-[#262A36] p-3 rounded-2xl font-mono break-all shadow-[0_3px_0_#07080B]">
+        <div className="h-full w-full bg-[var(--v-canvas)] text-[var(--v-text-secondary)] flex flex-col items-center justify-center p-6 max-w-md mx-auto text-center space-y-4 overflow-hidden">
+          <p className="text-base font-display font-bold text-[var(--v-text-primary)]">Application Error</p>
+          <p className="text-xs text-[var(--v-expense-text)] bg-[var(--v-surface)] border border-[var(--v-border)] p-3 rounded-2xl font-mono break-all shadow-sm">
             {this.state.errorMessage}
           </p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="px-5 py-2.5 rounded-full bg-[#C8FF2E] text-[#0E0F13] border-2 border-[#07080B] shadow-[0_4px_0_#07080B] text-xs font-bold tactile-press"
+            className="px-5 py-2.5 rounded-full bg-[var(--v-accent)] text-[var(--v-on-accent)] border border-[var(--v-border)] shadow-sm text-xs font-bold tactile-press"
           >
             Reload Application
           </button>
@@ -17767,8 +18218,17 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   });
 
   const readOfflineQueue = useCallback(() => {
-    const entries = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
-    return Array.isArray(entries) ? entries : [];
+    try {
+      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+      if (!raw) return [];
+      const entries = JSON.parse(raw);
+      if (Array.isArray(entries)) return entries;
+      localStorage.removeItem(OFFLINE_QUEUE_KEY);
+      return [];
+    } catch {
+      try { localStorage.removeItem(OFFLINE_QUEUE_KEY); } catch {}
+      return [];
+    }
   }, []);
 
   const [offlineQueue, setOfflineQueueState] = useState(() => {
@@ -17798,6 +18258,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   const syncInFlightRef = useRef(false);
   const flushingQueueRef = useRef(null);
   const dataVersionRef = useRef(0);
+  const hasServerSyncRef = useRef(false);
   const mountedRef = useRef(true);
   const mutationLockRef = useRef(false);
   const isSubmittingTxRef = useRef(false);
@@ -18291,7 +18752,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const initialVersion = dataVersionRef.current;
     readFullWorkspaceIdb(userId).then((idbCache) => {
       if (cancelled || !mountedRef.current || !idbCache) return;
-      if (dataVersionRef.current !== initialVersion || mutationLockRef.current) return;
+      if (hasServerSyncRef.current || dataVersionRef.current !== initialVersion || mutationLockRef.current) return;
       if (!Array.isArray(idbCache.transactions) || idbCache.transactions.length <= transactions.length) return;
       const idbIds = new Set(idbCache.transactions.map((tx) => tx.id));
       const reconciled = withPendingEntries(
@@ -18404,13 +18865,27 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
               return items.map((item) => (item.tempId === nextItem.tempId ? checkpointed : item));
             })
           );
+          if (Array.isArray(nextItem.relinkSettlementIds) && nextItem.relinkSettlementIds.length > 0) {
+            try {
+              await supabase
+                .from('transactions')
+                .update({ split_parent_id: persisted.id })
+                .in('id', nextItem.relinkSettlementIds);
+            } catch {}
+          }
           mutateOfflineQueue((items) => items.filter((item) => item.tempId !== nextItem.tempId));
           dataVersionRef.current++;
-          setTransactions((prev) => prev.map((tx) => (tx.id === nextItem.tempId ? persisted : tx)));
+          setTransactions((prev) =>
+            prev.map((tx) => {
+              if (tx.id === nextItem.tempId) return persisted;
+              if (tx.split_parent_id === nextItem.tempId) return { ...tx, split_parent_id: persisted.id };
+              return tx;
+            })
+          );
         } catch (error) {
           firstError ||= error;
-          const entry = queueRef.current.find((item) => item.tempId === nextItem.tempId);
-          if (entry?.balancesBefore) {
+          const entry = queueRef.current.find((item) => item.tempId === nextItem.tempId) || nextItem;
+          if (entry?.balancesBefore || entry?.appliedWallets?.length || entry?.payload) {
             for (const [accountId] of walletChanges(entry.payload)) blockedAccounts.add(accountId);
           }
         }
@@ -18437,7 +18912,6 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
 
       const nowMs = Date.now();
       if (!force && nowMs - lastFetchAtRef.current < FOCUS_REFETCH_COOLDOWN_MS) return false;
-      lastFetchAtRef.current = nowMs;
 
       syncInFlightRef.current = true;
       setIsSyncing(true);
@@ -18477,11 +18951,20 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         if (!userSettings) {
           const { data: created, error: insertError } = await supabase
             .from('user_settings')
-            .insert([{ user_id: uid, currency: '₹' }])
+            .upsert([{ user_id: uid, currency: '₹' }], { onConflict: 'user_id', ignoreDuplicates: true })
             .select()
             .maybeSingle();
           if (insertError) throw insertError;
-          userSettings = created;
+          if (created) {
+            userSettings = created;
+          } else {
+            const { data: existing } = await supabase
+              .from('user_settings')
+              .select('*')
+              .eq('user_id', uid)
+              .maybeSingle();
+            userSettings = existing;
+          }
         }
 
         let fetchedTx = Array.isArray(firstTxRes.data) ? firstTxRes.data : [];
@@ -18669,6 +19152,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         }
 
         const reconciled = withPendingEntries(fetchedAccounts, fetchedTx, queueRef.current);
+        hasServerSyncRef.current = true;
+        dataVersionRef.current += 1;
+        lastFetchAtRef.current = Date.now();
         setAccounts(reconciled.wallets);
         setCategories(fetchedCategories);
         setTransactions(reconciled.transactions);
@@ -19091,8 +19577,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const prefix = entryType === 'income' ? '+' : entryType === 'expense' ? '-' : '⇄ ';
     const dayTag = backdated ? ` (${formatDayGroupLabel(insertPayload.created_at)})` : '';
     const amountBanner = isCrossCurrencyTransfer
-      ? `${prefix}${formatCurrencyAmount(numericAmount, txCurrency)} → ${formatCurrencyAmount(receiveAmt, destCurrency)}`
-      : `${prefix}${formatCurrencyAmount(numericAmount, txCurrency)}`;
+      ? `${prefix}${formatCurrencyAmount(numericAmount, txCurrency, { signed: false })} → ${formatCurrencyAmount(receiveAmt, destCurrency, { signed: false })}`
+      : `${prefix}${formatCurrencyAmount(numericAmount, txCurrency, { signed: false })}`;
     const splitTag = splitCheck.isSplit
       ? ` · Mine ${formatCurrencyAmount(splitCheck.myShare, txCurrency)}`
       : ' logged';
@@ -19136,48 +19622,55 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         .filter((tx) => tx.id !== id)
         .map((tx) => (tx.split_parent_id === id ? { ...tx, split_parent_id: null } : tx))
     );
-    setAccounts((prev) => applyChanges(prev, reversalDeltas));
+    if (balancesSynced) {
+      setAccounts((prev) => applyChanges(prev, reversalDeltas));
+    }
     setEditingTransaction(null);
     playDelete();
 
     if (!balancesSynced) {
       setDbError('Transaction deleted, but account balances could not be updated.');
+      setTimeout(() => fetchWorkspaceData(userId, { force: true }), 0);
       return;
     }
 
-    showToast('Transaction deleted', async () => {
-      const { pendingSync: _pending, id: _oldId, ...fields } = target;
-      const payload = { ...fields, id: draft?.payload?.id || newEntryId() };
-      const tempId = draft?.tempId || `temp-${payload.id}`;
-      try {
-        mutateOfflineQueue((items) => [...items, { action: 'insert_tx', tempId, payload }]);
-      } catch {
-        showToast('Unable to restore transaction: device storage unavailable.');
-        return;
-      }
-
-      dataVersionRef.current++;
-      setTransactions((prev) => {
-        const linkedSet = new Set(linkedSettlementIds);
-        const relinked = linkedSet.size
-          ? prev.map((tx) => (linkedSet.has(tx.id) ? { ...tx, split_parent_id: payload.id } : tx))
-          : prev;
-        return insertTransactionSorted(relinked, { ...payload, id: tempId, pendingSync: true });
-      });
-      setAccounts((prev) => applyChanges(prev, new Map(walletChanges(payload))));
-      playUndo();
-      showToast(navigator.onLine ? 'Transaction restored' : 'Transaction restored offline');
-      try {
-        await flushOfflineQueue();
-        if (linkedSettlementIds.length > 0 && navigator.onLine) {
-          await supabase
-            .from('transactions')
-            .update({ split_parent_id: payload.id })
-            .in('id', linkedSettlementIds);
+    let undone = false;
+    showToast('Transaction deleted', () => {
+      if (undone) return;
+      undone = true;
+      setToast(null);
+      runMutation(async () => {
+        const { pendingSync: _pending, id: _oldId, ...fields } = target;
+        const payload = { ...fields, id: draft?.payload?.id || newEntryId() };
+        const tempId = draft?.tempId || `temp-${payload.id}`;
+        const relinkIds = linkedSettlementIds.length > 0 ? [...linkedSettlementIds] : undefined;
+        try {
+          mutateOfflineQueue((items) => [
+            ...items,
+            { action: 'insert_tx', tempId, payload, ...(relinkIds ? { relinkSettlementIds: relinkIds } : {}) }
+          ]);
+        } catch {
+          showToast('Unable to restore transaction: device storage unavailable.');
+          return;
         }
-      } catch {
-        showToast('Transaction restored locally. Sync pending.');
-      }
+
+        dataVersionRef.current++;
+        setTransactions((prev) => {
+          const linkedSet = new Set(linkedSettlementIds);
+          const relinked = linkedSet.size
+            ? prev.map((tx) => (linkedSet.has(tx.id) ? { ...tx, split_parent_id: tempId } : tx))
+            : prev;
+          return insertTransactionSorted(relinked, { ...payload, id: tempId, pendingSync: true });
+        });
+        setAccounts((prev) => applyChanges(prev, new Map(walletChanges(payload))));
+        playUndo();
+        showToast(navigator.onLine ? 'Transaction restored' : 'Transaction restored offline');
+        try {
+          await flushOfflineQueue();
+        } catch {
+          showToast('Transaction restored locally. Sync pending.');
+        }
+      });
     });
   };
 
@@ -19227,6 +19720,11 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       showToast('Select an account for payback.');
       return false;
     }
+    if (targetCurrency !== splitCurrency) {
+      playError();
+      showToast(`Select a ${splitCurrency} account for payback.`);
+      return false;
+    }
 
     const id = newEntryId();
     const tempId = `temp-${id}`;
@@ -19259,8 +19757,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     playSuccess('income');
     showToast(
       navigator.onLine
-        ? `+${formatCurrencyAmount(settleAmount, targetCurrency)} settled`
-        : `+${formatCurrencyAmount(settleAmount, targetCurrency)} settled offline`
+        ? `+${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} settled`
+        : `+${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} settled offline`
     );
 
     try {
@@ -19284,10 +19782,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       accountById.get(walletId)?.currency || personBalance?.currency || homeCurrency,
       homeCurrency
     );
-    const scopedPendingIds =
-      personBalance?.pendingTxIdsByCurrency?.[targetWalletCurr]?.length
-        ? personBalance.pendingTxIdsByCurrency[targetWalletCurr]
-        : personBalance?.pendingTxIds || [];
+    const scopedPendingIds = personBalance?.pendingTxIdsByCurrency?.[targetWalletCurr] || [];
     const pendingIdSet = new Set(scopedPendingIds);
     if (pendingIdSet.size === 0) {
       playError();
@@ -19356,8 +19851,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     playSuccess('income');
     showToast(
       navigator.onLine
-        ? `+${formatCurrencyAmount(totalSettled, targetWalletCurr)} settled from ${personBalance.name}`
-        : `+${formatCurrencyAmount(totalSettled, targetWalletCurr)} settled offline`
+        ? `+${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} settled from ${personBalance.name}`
+        : `+${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} settled offline`
     );
 
     try {
@@ -19398,6 +19893,27 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       nextReceiveAmt = Number.isFinite(rawRecv) && rawRecv > 0
         ? roundMoney(rawRecv)
         : convertCurrencyAmount(newAmount, srcCurr, destCurr, fxRatesState?.rates || DEFAULT_RATES_USD);
+    }
+
+    if (isSettlementTx(originalTx)) {
+      const parentTx = transactions.find((tx) => tx.id === originalTx.split_parent_id);
+      if (parentTx) {
+        const parentInfo = splitSummary.splitInfoById.get(parentTx.id);
+        const parentCurr =
+          parentInfo?.currency ||
+          normalizeCurrencyCode(accountById.get(parentTx.wallet_id)?.currency || homeCurrency, homeCurrency);
+        if (srcCurr !== parentCurr) {
+          playError();
+          showToast(`Payback account must use ${parentCurr}.`);
+          return;
+        }
+        const maxAllowed = roundMoney((parentInfo?.pendingOwed || 0) + (Number(originalTx.amount) || 0));
+        if (newAmount > maxAllowed) {
+          playError();
+          showToast(`Payback cannot exceed ${formatCurrencyAmount(maxAllowed, parentCurr)} remaining.`);
+          return;
+        }
+      }
     }
 
     const settledAmount = splitSummary.splitInfoById.get(originalTx.id)?.settledAmount || 0;
@@ -19478,12 +19994,15 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       );
     }
 
-    setAccounts((prev) => applyChanges(prev, balanceDeltas));
+    if (balancesSynced) {
+      setAccounts((prev) => applyChanges(prev, balanceDeltas));
+    }
     setTransactions((prev) => sortTransactionsDesc(prev.map((tx) => (tx.id === originalTx.id ? nextTx : tx))));
     setEditingTransaction(null);
 
     if (!balancesSynced) {
       setDbError('Transaction updated, but account balances could not be updated.');
+      setTimeout(() => fetchWorkspaceData(userId, { force: true }), 0);
       return;
     }
     playSuccess('save');
@@ -19882,7 +20401,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const lines = [headers.map(escapeCsvCell).join(',')];
 
     rows.forEach((tx) => {
-      const d = tx.created_at ? new Date(tx.created_at) : new Date();
+      const d = tx.created_at ? new Date(tx.created_at) : null;
+      const hasValidDate = Boolean(d && !isNaN(d.getTime()));
       const source = accountById.get(tx.wallet_id);
       const dest = accountById.get(tx.to_wallet_id);
       const txCurrency = normalizeCurrencyCode(tx.currency || source?.currency || homeCurrency, homeCurrency);
@@ -19892,8 +20412,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       const isSettlement = isSettlementTx(tx);
       lines.push(
         [
-          !isNaN(d.getTime()) ? formatLocalDate(d) : '',
-          !isNaN(d.getTime()) ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '',
+          hasValidDate ? formatLocalDate(d) : '',
+          hasValidDate ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '',
           isSettlement ? 'settlement' : tx.type || 'expense',
           tx.type === 'transfer' ? 'Transfer' : isSettlement ? 'Payback' : category?.name || 'Uncategorized',
           source?.name || '',
@@ -20177,9 +20697,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           <div
             role="status"
             aria-live="polite"
-            className={`fixed lg:absolute left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top,0px)+54px)] lg:top-3 z-[60] px-4 py-2 rounded-full text-xs font-display font-bold flex items-center gap-3 animate-tab ${theme.toastBg}`}
+            className={`fixed lg:absolute left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top,0px)+54px)] lg:top-3 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2 rounded-full text-xs font-display font-bold flex items-center gap-3 animate-tab ${theme.toastBg}`}
           >
-            <span>{toast.message}</span>
+            <span className="truncate">{toast.message}</span>
             {toast.onUndo && (
               <button
                 type="button"
@@ -20670,8 +21190,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
 }
 
 function SessionGate() {
-  const initialCached = readHotCachedWorkspace();
-  const [session, setSession] = useState(() => (hasOAuthParamsInUrl() ? null : getInitialSyncSession(initialCached)));
+  const [session, setSession] = useState(() =>
+    hasOAuthParamsInUrl() ? null : getInitialSyncSession(readHotCachedWorkspace())
+  );
   const [isAuthChecking, setIsAuthChecking] = useState(!session);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -20681,13 +21202,14 @@ function SessionGate() {
   useEffect(() => {
     let isMounted = true;
     let resolvedViaEvent = false;
-    const isOAuthCallback = hasOAuthParamsInUrl();
+    let pendingOAuthCallback = hasOAuthParamsInUrl();
 
     const completeAuth = (nextSession) => {
+      if (nextSession) pendingOAuthCallback = false;
       setSession(nextSession);
       setIsAuthChecking(false);
       setIsLoggingIn(false);
-      setLoginError(!nextSession && isOAuthCallback ? 'Sign-in was interrupted. Please try again.' : '');
+      setLoginError(!nextSession && pendingOAuthCallback ? 'Sign-in was interrupted. Please try again.' : '');
     };
 
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
@@ -20695,6 +21217,7 @@ function SessionGate() {
       if (nextSession || event === 'SIGNED_OUT') {
         resolvedViaEvent = true;
         if (event === 'SIGNED_OUT') {
+          pendingOAuthCallback = false;
           clearHotCachedWorkspace();
           if (activeUidRef.current) clearFullWorkspaceIdb(activeUidRef.current);
         }
@@ -20709,7 +21232,7 @@ function SessionGate() {
         const isTransientAuthError =
           Boolean(error) &&
           (error.name === 'AuthRetryableFetchError' || error.status === 0 || error.status >= 500);
-        if (!sessionData?.session && !isOAuthCallback && (!navigator.onLine || isTransientAuthError)) {
+        if (!sessionData?.session && !pendingOAuthCallback && (!navigator.onLine || isTransientAuthError)) {
           setIsAuthChecking(false);
           return;
         }
@@ -20723,7 +21246,7 @@ function SessionGate() {
         if (!isMounted || resolvedViaEvent) return;
         setIsAuthChecking(false);
         setIsLoggingIn(false);
-        if (isOAuthCallback) setLoginError('Sign-in was interrupted. Please try again.');
+        if (pendingOAuthCallback) setLoginError('Sign-in was interrupted. Please try again.');
       });
 
     let didSwReload = false;

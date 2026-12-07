@@ -85,7 +85,10 @@ export function triggerHaptic(pattern = 'light') {
 function getAudioEngine() {
   if (typeof window === 'undefined') return null;
   try {
-    if (!audioContext) {
+    if (!audioContext || audioContext.state === 'closed') {
+      audioContext = null;
+      masterBus = null;
+      cachedNoiseBuffer = null;
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtor) return null;
       audioContext = new AudioCtor();
@@ -111,7 +114,9 @@ function getAudioEngine() {
       for (let i = 0; i < frameCount; i++) samples[i] = Math.random() * 2 - 1;
     }
 
-    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    if (audioContext.state === 'suspended' || audioContext.state === 'interrupted') {
+      audioContext.resume().catch(() => {});
+    }
     return { ctx: audioContext, out: masterBus, noise: cachedNoiseBuffer };
   } catch {
     return null;
@@ -221,7 +226,7 @@ function withAudio(hapticStyle, synthesize) {
   if (hapticStyle) triggerHaptic(hapticStyle);
   if (!soundEnabled) return;
   const engine = getAudioEngine();
-  if (!engine) return;
+  if (!engine || engine.ctx.state !== 'running') return;
   try {
     synthesize(engine);
   } catch {

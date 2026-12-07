@@ -6,7 +6,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" id="apple-status-bar-meta" />
     <meta name="apple-mobile-web-app-title" content="Velo" />
-    <meta name="theme-color" content="#120509" id="theme-color-meta" />
+    <meta name="theme-color" content="#0C0F14" id="theme-color-meta" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" id="ios-touch-icon" href="/logo.png" />
     <link rel="manifest" href="/manifest.json" />
@@ -35,26 +35,28 @@
           }
 
           var isDark = effectiveMode === 'dark';
-          var backgroundHex = isDark ? '#120509' : '#FAF0F3';
+          var backgroundHex = isDark ? '#0C0F14' : '#F4F7F9';
           var normalizedFamily =
             savedFamily === 'system' || savedFamily === 'dark' || savedFamily === 'light' ? 'default' : savedFamily;
 
           var rawPaintCache = localStorage.getItem('tapx_theme_paint_v1');
           if (rawPaintCache) {
-            var paintCache = JSON.parse(rawPaintCache);
-            var variant = paintCache && paintCache.family === normalizedFamily ? paintCache[effectiveMode] : null;
-            if (variant && variant.canvasHex) {
-              isDark = Boolean(variant.isDark);
-              backgroundHex = variant.canvasHex;
-              if (variant.vars && typeof variant.vars === 'object') {
-                var rootStyle = document.documentElement.style;
-                for (var key in variant.vars) {
-                  if (Object.prototype.hasOwnProperty.call(variant.vars, key)) {
-                    rootStyle.setProperty(key, variant.vars[key]);
+            try {
+              var paintCache = JSON.parse(rawPaintCache);
+              var variant = paintCache && paintCache.family === normalizedFamily ? paintCache[effectiveMode] : null;
+              if (variant && variant.canvasHex) {
+                isDark = Boolean(variant.isDark);
+                backgroundHex = variant.canvasHex;
+                if (variant.vars && typeof variant.vars === 'object') {
+                  var rootStyle = document.documentElement.style;
+                  for (var key in variant.vars) {
+                    if (Object.prototype.hasOwnProperty.call(variant.vars, key)) {
+                      rootStyle.setProperty(key, variant.vars[key]);
+                    }
                   }
                 }
               }
-            }
+            } catch (e) {}
           }
 
           document.documentElement.style.setProperty('--v-canvas', backgroundHex);
@@ -190,7 +192,7 @@
         overflow: hidden;
         overscroll-behavior: none;
         overscroll-behavior-x: none;
-        background-color: var(--v-canvas, #120509);
+        background-color: var(--v-canvas, #0C0F14);
       }
       @media (display-mode: standalone) {
         :root,

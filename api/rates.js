@@ -15,7 +15,10 @@ export default async function handler(req, res) {
 
   for (const url of upstreamUrls) {
     try {
-      const upstream = await fetch(url, { headers: { Accept: 'application/json' } });
+      const upstream = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(4000)
+      });
       if (!upstream.ok) continue;
       const json = await upstream.json();
       const rawRates = json?.rates || json?.usd;
@@ -29,12 +32,17 @@ export default async function handler(req, res) {
 
       const lastUnix = Number(json?.time_last_update_unix);
       const nextUnix = Number(json?.time_next_update_unix);
+      const parsedJsonDate = (() => {
+        if (typeof json?.date !== 'string' || !json.date.trim()) return '';
+        const trimmed = json.date.trim();
+        const candidate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T00:00:00Z` : trimmed;
+        const ms = Date.parse(candidate);
+        return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
+      })();
       const updatedAt =
         lastUnix > 0
           ? new Date(lastUnix * 1000).toISOString()
-          : typeof json?.date === 'string' && !Number.isNaN(Date.parse(json.date))
-          ? new Date(`${json.date}T00:00:00Z`).toISOString()
-          : new Date().toISOString();
+          : parsedJsonDate || new Date().toISOString();
       const nextUpdateAt = nextUnix > 0 ? new Date(nextUnix * 1000).toISOString() : '';
 
       // Cache at Vercel Edge CDN until upstream's scheduled next update (clamped 15m..6h)

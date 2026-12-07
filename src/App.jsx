@@ -196,15 +196,15 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="h-full w-full bg-[#0E0F13] text-[#A8B0C2] flex flex-col items-center justify-center p-6 max-w-md mx-auto text-center space-y-4 overflow-hidden">
-          <p className="text-base font-display font-bold text-[#F7F8FA]">Application Error</p>
-          <p className="text-xs text-[#FF5470] bg-[#171920] border border-[#262A36] p-3 rounded-2xl font-mono break-all shadow-[0_3px_0_#07080B]">
+        <div className="h-full w-full bg-[var(--v-canvas)] text-[var(--v-text-secondary)] flex flex-col items-center justify-center p-6 max-w-md mx-auto text-center space-y-4 overflow-hidden">
+          <p className="text-base font-display font-bold text-[var(--v-text-primary)]">Application Error</p>
+          <p className="text-xs text-[var(--v-expense-text)] bg-[var(--v-surface)] border border-[var(--v-border)] p-3 rounded-2xl font-mono break-all shadow-sm">
             {this.state.errorMessage}
           </p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="px-5 py-2.5 rounded-full bg-[#C8FF2E] text-[#0E0F13] border-2 border-[#07080B] shadow-[0_4px_0_#07080B] text-xs font-bold tactile-press"
+            className="px-5 py-2.5 rounded-full bg-[var(--v-accent)] text-[var(--v-on-accent)] border border-[var(--v-border)] shadow-sm text-xs font-bold tactile-press"
           >
             Reload Application
           </button>
@@ -233,8 +233,17 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   });
 
   const readOfflineQueue = useCallback(() => {
-    const entries = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
-    return Array.isArray(entries) ? entries : [];
+    try {
+      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
+      if (!raw) return [];
+      const entries = JSON.parse(raw);
+      if (Array.isArray(entries)) return entries;
+      localStorage.removeItem(OFFLINE_QUEUE_KEY);
+      return [];
+    } catch {
+      try { localStorage.removeItem(OFFLINE_QUEUE_KEY); } catch {}
+      return [];
+    }
   }, []);
 
   const [offlineQueue, setOfflineQueueState] = useState(() => {
@@ -264,6 +273,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   const syncInFlightRef = useRef(false);
   const flushingQueueRef = useRef(null);
   const dataVersionRef = useRef(0);
+  const hasServerSyncRef = useRef(false);
   const mountedRef = useRef(true);
   const mutationLockRef = useRef(false);
   const isSubmittingTxRef = useRef(false);
@@ -757,7 +767,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const initialVersion = dataVersionRef.current;
     readFullWorkspaceIdb(userId).then((idbCache) => {
       if (cancelled || !mountedRef.current || !idbCache) return;
-      if (dataVersionRef.current !== initialVersion || mutationLockRef.current) return;
+      if (hasServerSyncRef.current || dataVersionRef.current !== initialVersion || mutationLockRef.current) return;
       if (!Array.isArray(idbCache.transactions) || idbCache.transactions.length <= transactions.length) return;
       const idbIds = new Set(idbCache.transactions.map((tx) => tx.id));
       const reconciled = withPendingEntries(
@@ -870,13 +880,27 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
               return items.map((item) => (item.tempId === nextItem.tempId ? checkpointed : item));
             })
           );
+          if (Array.isArray(nextItem.relinkSettlementIds) && nextItem.relinkSettlementIds.length > 0) {
+            try {
+              await supabase
+                .from('transactions')
+                .update({ split_parent_id: persisted.id })
+                .in('id', nextItem.relinkSettlementIds);
+            } catch {}
+          }
           mutateOfflineQueue((items) => items.filter((item) => item.tempId !== nextItem.tempId));
           dataVersionRef.current++;
-          setTransactions((prev) => prev.map((tx) => (tx.id === nextItem.tempId ? persisted : tx)));
+          setTransactions((prev) =>
+            prev.map((tx) => {
+              if (tx.id === nextItem.tempId) return persisted;
+              if (tx.split_parent_id === nextItem.tempId) return { ...tx, split_parent_id: persisted.id };
+              return tx;
+            })
+          );
         } catch (error) {
           firstError ||= error;
-          const entry = queueRef.current.find((item) => item.tempId === nextItem.tempId);
-          if (entry?.balancesBefore) {
+          const entry = queueRef.current.find((item) => item.tempId === nextItem.tempId) || nextItem;
+          if (entry?.balancesBefore || entry?.appliedWallets?.length || entry?.payload) {
             for (const [accountId] of walletChanges(entry.payload)) blockedAccounts.add(accountId);
           }
         }
@@ -903,7 +927,6 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
 
       const nowMs = Date.now();
       if (!force && nowMs - lastFetchAtRef.current < FOCUS_REFETCH_COOLDOWN_MS) return false;
-      lastFetchAtRef.current = nowMs;
 
       syncInFlightRef.current = true;
       setIsSyncing(true);
@@ -943,11 +966,20 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         if (!userSettings) {
           const { data: created, error: insertError } = await supabase
             .from('user_settings')
-            .insert([{ user_id: uid, currency: '₹' }])
+            .upsert([{ user_id: uid, currency: '₹' }], { onConflict: 'user_id', ignoreDuplicates: true })
             .select()
             .maybeSingle();
           if (insertError) throw insertError;
-          userSettings = created;
+          if (created) {
+            userSettings = created;
+          } else {
+            const { data: existing } = await supabase
+              .from('user_settings')
+              .select('*')
+              .eq('user_id', uid)
+              .maybeSingle();
+            userSettings = existing;
+          }
         }
 
         let fetchedTx = Array.isArray(firstTxRes.data) ? firstTxRes.data : [];
@@ -1135,6 +1167,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         }
 
         const reconciled = withPendingEntries(fetchedAccounts, fetchedTx, queueRef.current);
+        hasServerSyncRef.current = true;
+        dataVersionRef.current += 1;
+        lastFetchAtRef.current = Date.now();
         setAccounts(reconciled.wallets);
         setCategories(fetchedCategories);
         setTransactions(reconciled.transactions);
@@ -1557,8 +1592,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const prefix = entryType === 'income' ? '+' : entryType === 'expense' ? '-' : '⇄ ';
     const dayTag = backdated ? ` (${formatDayGroupLabel(insertPayload.created_at)})` : '';
     const amountBanner = isCrossCurrencyTransfer
-      ? `${prefix}${formatCurrencyAmount(numericAmount, txCurrency)} → ${formatCurrencyAmount(receiveAmt, destCurrency)}`
-      : `${prefix}${formatCurrencyAmount(numericAmount, txCurrency)}`;
+      ? `${prefix}${formatCurrencyAmount(numericAmount, txCurrency, { signed: false })} → ${formatCurrencyAmount(receiveAmt, destCurrency, { signed: false })}`
+      : `${prefix}${formatCurrencyAmount(numericAmount, txCurrency, { signed: false })}`;
     const splitTag = splitCheck.isSplit
       ? ` · Mine ${formatCurrencyAmount(splitCheck.myShare, txCurrency)}`
       : ' logged';
@@ -1602,48 +1637,55 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         .filter((tx) => tx.id !== id)
         .map((tx) => (tx.split_parent_id === id ? { ...tx, split_parent_id: null } : tx))
     );
-    setAccounts((prev) => applyChanges(prev, reversalDeltas));
+    if (balancesSynced) {
+      setAccounts((prev) => applyChanges(prev, reversalDeltas));
+    }
     setEditingTransaction(null);
     playDelete();
 
     if (!balancesSynced) {
       setDbError('Transaction deleted, but account balances could not be updated.');
+      setTimeout(() => fetchWorkspaceData(userId, { force: true }), 0);
       return;
     }
 
-    showToast('Transaction deleted', async () => {
-      const { pendingSync: _pending, id: _oldId, ...fields } = target;
-      const payload = { ...fields, id: draft?.payload?.id || newEntryId() };
-      const tempId = draft?.tempId || `temp-${payload.id}`;
-      try {
-        mutateOfflineQueue((items) => [...items, { action: 'insert_tx', tempId, payload }]);
-      } catch {
-        showToast('Unable to restore transaction: device storage unavailable.');
-        return;
-      }
-
-      dataVersionRef.current++;
-      setTransactions((prev) => {
-        const linkedSet = new Set(linkedSettlementIds);
-        const relinked = linkedSet.size
-          ? prev.map((tx) => (linkedSet.has(tx.id) ? { ...tx, split_parent_id: payload.id } : tx))
-          : prev;
-        return insertTransactionSorted(relinked, { ...payload, id: tempId, pendingSync: true });
-      });
-      setAccounts((prev) => applyChanges(prev, new Map(walletChanges(payload))));
-      playUndo();
-      showToast(navigator.onLine ? 'Transaction restored' : 'Transaction restored offline');
-      try {
-        await flushOfflineQueue();
-        if (linkedSettlementIds.length > 0 && navigator.onLine) {
-          await supabase
-            .from('transactions')
-            .update({ split_parent_id: payload.id })
-            .in('id', linkedSettlementIds);
+    let undone = false;
+    showToast('Transaction deleted', () => {
+      if (undone) return;
+      undone = true;
+      setToast(null);
+      runMutation(async () => {
+        const { pendingSync: _pending, id: _oldId, ...fields } = target;
+        const payload = { ...fields, id: draft?.payload?.id || newEntryId() };
+        const tempId = draft?.tempId || `temp-${payload.id}`;
+        const relinkIds = linkedSettlementIds.length > 0 ? [...linkedSettlementIds] : undefined;
+        try {
+          mutateOfflineQueue((items) => [
+            ...items,
+            { action: 'insert_tx', tempId, payload, ...(relinkIds ? { relinkSettlementIds: relinkIds } : {}) }
+          ]);
+        } catch {
+          showToast('Unable to restore transaction: device storage unavailable.');
+          return;
         }
-      } catch {
-        showToast('Transaction restored locally. Sync pending.');
-      }
+
+        dataVersionRef.current++;
+        setTransactions((prev) => {
+          const linkedSet = new Set(linkedSettlementIds);
+          const relinked = linkedSet.size
+            ? prev.map((tx) => (linkedSet.has(tx.id) ? { ...tx, split_parent_id: tempId } : tx))
+            : prev;
+          return insertTransactionSorted(relinked, { ...payload, id: tempId, pendingSync: true });
+        });
+        setAccounts((prev) => applyChanges(prev, new Map(walletChanges(payload))));
+        playUndo();
+        showToast(navigator.onLine ? 'Transaction restored' : 'Transaction restored offline');
+        try {
+          await flushOfflineQueue();
+        } catch {
+          showToast('Transaction restored locally. Sync pending.');
+        }
+      });
     });
   };
 
@@ -1693,6 +1735,11 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       showToast('Select an account for payback.');
       return false;
     }
+    if (targetCurrency !== splitCurrency) {
+      playError();
+      showToast(`Select a ${splitCurrency} account for payback.`);
+      return false;
+    }
 
     const id = newEntryId();
     const tempId = `temp-${id}`;
@@ -1725,8 +1772,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     playSuccess('income');
     showToast(
       navigator.onLine
-        ? `+${formatCurrencyAmount(settleAmount, targetCurrency)} settled`
-        : `+${formatCurrencyAmount(settleAmount, targetCurrency)} settled offline`
+        ? `+${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} settled`
+        : `+${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} settled offline`
     );
 
     try {
@@ -1750,10 +1797,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       accountById.get(walletId)?.currency || personBalance?.currency || homeCurrency,
       homeCurrency
     );
-    const scopedPendingIds =
-      personBalance?.pendingTxIdsByCurrency?.[targetWalletCurr]?.length
-        ? personBalance.pendingTxIdsByCurrency[targetWalletCurr]
-        : personBalance?.pendingTxIds || [];
+    const scopedPendingIds = personBalance?.pendingTxIdsByCurrency?.[targetWalletCurr] || [];
     const pendingIdSet = new Set(scopedPendingIds);
     if (pendingIdSet.size === 0) {
       playError();
@@ -1822,8 +1866,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     playSuccess('income');
     showToast(
       navigator.onLine
-        ? `+${formatCurrencyAmount(totalSettled, targetWalletCurr)} settled from ${personBalance.name}`
-        : `+${formatCurrencyAmount(totalSettled, targetWalletCurr)} settled offline`
+        ? `+${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} settled from ${personBalance.name}`
+        : `+${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} settled offline`
     );
 
     try {
@@ -1864,6 +1908,27 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       nextReceiveAmt = Number.isFinite(rawRecv) && rawRecv > 0
         ? roundMoney(rawRecv)
         : convertCurrencyAmount(newAmount, srcCurr, destCurr, fxRatesState?.rates || DEFAULT_RATES_USD);
+    }
+
+    if (isSettlementTx(originalTx)) {
+      const parentTx = transactions.find((tx) => tx.id === originalTx.split_parent_id);
+      if (parentTx) {
+        const parentInfo = splitSummary.splitInfoById.get(parentTx.id);
+        const parentCurr =
+          parentInfo?.currency ||
+          normalizeCurrencyCode(accountById.get(parentTx.wallet_id)?.currency || homeCurrency, homeCurrency);
+        if (srcCurr !== parentCurr) {
+          playError();
+          showToast(`Payback account must use ${parentCurr}.`);
+          return;
+        }
+        const maxAllowed = roundMoney((parentInfo?.pendingOwed || 0) + (Number(originalTx.amount) || 0));
+        if (newAmount > maxAllowed) {
+          playError();
+          showToast(`Payback cannot exceed ${formatCurrencyAmount(maxAllowed, parentCurr)} remaining.`);
+          return;
+        }
+      }
     }
 
     const settledAmount = splitSummary.splitInfoById.get(originalTx.id)?.settledAmount || 0;
@@ -1944,12 +2009,15 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       );
     }
 
-    setAccounts((prev) => applyChanges(prev, balanceDeltas));
+    if (balancesSynced) {
+      setAccounts((prev) => applyChanges(prev, balanceDeltas));
+    }
     setTransactions((prev) => sortTransactionsDesc(prev.map((tx) => (tx.id === originalTx.id ? nextTx : tx))));
     setEditingTransaction(null);
 
     if (!balancesSynced) {
       setDbError('Transaction updated, but account balances could not be updated.');
+      setTimeout(() => fetchWorkspaceData(userId, { force: true }), 0);
       return;
     }
     playSuccess('save');
@@ -2348,7 +2416,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const lines = [headers.map(escapeCsvCell).join(',')];
 
     rows.forEach((tx) => {
-      const d = tx.created_at ? new Date(tx.created_at) : new Date();
+      const d = tx.created_at ? new Date(tx.created_at) : null;
+      const hasValidDate = Boolean(d && !isNaN(d.getTime()));
       const source = accountById.get(tx.wallet_id);
       const dest = accountById.get(tx.to_wallet_id);
       const txCurrency = normalizeCurrencyCode(tx.currency || source?.currency || homeCurrency, homeCurrency);
@@ -2358,8 +2427,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       const isSettlement = isSettlementTx(tx);
       lines.push(
         [
-          !isNaN(d.getTime()) ? formatLocalDate(d) : '',
-          !isNaN(d.getTime()) ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '',
+          hasValidDate ? formatLocalDate(d) : '',
+          hasValidDate ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '',
           isSettlement ? 'settlement' : tx.type || 'expense',
           tx.type === 'transfer' ? 'Transfer' : isSettlement ? 'Payback' : category?.name || 'Uncategorized',
           source?.name || '',
@@ -2643,9 +2712,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           <div
             role="status"
             aria-live="polite"
-            className={`fixed lg:absolute left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top,0px)+54px)] lg:top-3 z-[60] px-4 py-2 rounded-full text-xs font-display font-bold flex items-center gap-3 animate-tab ${theme.toastBg}`}
+            className={`fixed lg:absolute left-1/2 -translate-x-1/2 top-[calc(env(safe-area-inset-top,0px)+54px)] lg:top-3 z-[60] max-w-[calc(100vw-2rem)] px-4 py-2 rounded-full text-xs font-display font-bold flex items-center gap-3 animate-tab ${theme.toastBg}`}
           >
-            <span>{toast.message}</span>
+            <span className="truncate">{toast.message}</span>
             {toast.onUndo && (
               <button
                 type="button"
@@ -3136,8 +3205,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
 }
 
 function SessionGate() {
-  const initialCached = readHotCachedWorkspace();
-  const [session, setSession] = useState(() => (hasOAuthParamsInUrl() ? null : getInitialSyncSession(initialCached)));
+  const [session, setSession] = useState(() =>
+    hasOAuthParamsInUrl() ? null : getInitialSyncSession(readHotCachedWorkspace())
+  );
   const [isAuthChecking, setIsAuthChecking] = useState(!session);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
@@ -3147,13 +3217,14 @@ function SessionGate() {
   useEffect(() => {
     let isMounted = true;
     let resolvedViaEvent = false;
-    const isOAuthCallback = hasOAuthParamsInUrl();
+    let pendingOAuthCallback = hasOAuthParamsInUrl();
 
     const completeAuth = (nextSession) => {
+      if (nextSession) pendingOAuthCallback = false;
       setSession(nextSession);
       setIsAuthChecking(false);
       setIsLoggingIn(false);
-      setLoginError(!nextSession && isOAuthCallback ? 'Sign-in was interrupted. Please try again.' : '');
+      setLoginError(!nextSession && pendingOAuthCallback ? 'Sign-in was interrupted. Please try again.' : '');
     };
 
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
@@ -3161,6 +3232,7 @@ function SessionGate() {
       if (nextSession || event === 'SIGNED_OUT') {
         resolvedViaEvent = true;
         if (event === 'SIGNED_OUT') {
+          pendingOAuthCallback = false;
           clearHotCachedWorkspace();
           if (activeUidRef.current) clearFullWorkspaceIdb(activeUidRef.current);
         }
@@ -3175,7 +3247,7 @@ function SessionGate() {
         const isTransientAuthError =
           Boolean(error) &&
           (error.name === 'AuthRetryableFetchError' || error.status === 0 || error.status >= 500);
-        if (!sessionData?.session && !isOAuthCallback && (!navigator.onLine || isTransientAuthError)) {
+        if (!sessionData?.session && !pendingOAuthCallback && (!navigator.onLine || isTransientAuthError)) {
           setIsAuthChecking(false);
           return;
         }
@@ -3189,7 +3261,7 @@ function SessionGate() {
         if (!isMounted || resolvedViaEvent) return;
         setIsAuthChecking(false);
         setIsLoggingIn(false);
-        if (isOAuthCallback) setLoginError('Sign-in was interrupted. Please try again.');
+        if (pendingOAuthCallback) setLoginError('Sign-in was interrupted. Please try again.');
       });
 
     let didSwReload = false;
