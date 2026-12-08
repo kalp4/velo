@@ -11,7 +11,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
         className={`pointer-events-none fixed inset-x-0 top-32 md:inset-0 md:m-auto md:max-w-lg md:h-96 h-64 z-0 ${theme.surfaceHalo}`}
       />
       <div
-        className={`min-h-full w-full ${theme.bg} ${theme.appFrame} flex flex-col justify-between gap-3 px-7 max-w-md mx-auto relative z-10 pt-[max(calc(env(safe-area-inset-top,0px)+12px),20px)] pb-[max(calc(env(safe-area-inset-bottom,0px)+10px),20px)] md:min-h-0 md:h-auto md:my-auto md:rounded-[36px] md:p-8 md:gap-6 md:border-2 ${theme.authFrame}`}
+        className={`min-h-full w-full ${theme.bg} ${theme.appFrame} flex flex-col justify-between gap-4 px-7 max-w-md mx-auto relative z-10 pt-[max(calc(env(safe-area-inset-top,0px)+12px),20px)] pb-[max(calc(env(safe-area-inset-bottom,0px)+10px),20px)] md:min-h-0 md:h-auto md:my-auto md:rounded-[28px] md:p-8 md:gap-6 md:border ${theme.authFrame}`}
       >
         {loginError && (
           <p role="alert" className={`relative z-10 p-3 rounded-2xl text-sm ${theme.warningBanner}`}>
@@ -21,17 +21,17 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
 
       <div className="relative z-10 flex flex-col items-center text-center space-y-3">
         <div
-          className={`p-3.5 rounded-[34px] border-2 mb-1 ${theme.outline} ${theme.authLogoBox}`}
+          className={`p-2.5 rounded-[28px] border mb-1 ${theme.divider} ${theme.authLogoBox}`}
         >
-          <BrandLogo className="w-24 h-24" />
+          <BrandLogo className="w-20 h-20" />
         </div>
         <span
-          className={`px-3 py-1 rounded-full text-[11px] font-display font-bold uppercase tracking-wider border-2 ${theme.accentBadge} ${theme.outline} ${theme.authBadgeShadow}`}
+          className={`px-3 py-1 rounded-full text-[10.5px] font-display font-semibold uppercase tracking-[0.12em] border ${theme.infoSoft} ${theme.infoSoftBorder}`}
         >
-          Personal Finance Tracker
+          Personal Finance Ledger
         </span>
-        <h1 className={`text-4xl font-display font-bold tracking-tight ${theme.textPrimary}`}>Velo</h1>
-        <p className={`text-sm max-w-[260px] font-medium leading-relaxed ${theme.textSecondary}`}>
+        <h1 className={`text-3xl sm:text-4xl font-display font-bold tracking-tight ${theme.textPrimary}`}>Velo</h1>
+        <p className={`text-sm max-w-[270px] font-medium leading-relaxed ${theme.textSecondary}`}>
           Multi-wallet expense tracking with instant Apple Shortcuts logging.
         </p>
       </div>
@@ -46,7 +46,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
               {savedAccounts.map((profile) => (
                 <div
                   key={profile.email}
-                  className={`w-full p-3 rounded-3xl flex items-center justify-between gap-2 ${theme.cardElevated}`}
+                  className={`w-full p-3 rounded-2xl flex items-center justify-between gap-2 ${theme.cardElevated}`}
                 >
                   <button
                     type="button"
@@ -57,12 +57,12 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
                       <img
                         src={profile.avatar}
                         alt={profile.name}
-                        className={`w-10 h-10 rounded-full object-cover shrink-0 border-2 ${theme.badgeBorder}`}
+                        className={`w-10 h-10 rounded-full object-cover shrink-0 border ${theme.divider}`}
                         referrerPolicy="no-referrer"
                       />
                     ) : (
                       <div
-                        className={`w-10 h-10 rounded-full border-2 font-display font-bold text-sm flex items-center justify-center shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
+                        className={`w-10 h-10 rounded-full border font-display font-bold text-sm flex items-center justify-center shrink-0 ${theme.accentBadge} ${theme.divider}`}
                       >
                         {String(profile.name || profile.email || 'U').charAt(0).toUpperCase()}
                       </div>
@@ -90,7 +90,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
         <button
           type="button"
           onClick={() => onGoogleLogin('')}
-          className={`w-full py-4 px-4 sm:px-5 font-display font-bold text-sm sm:text-base rounded-full flex items-center justify-center gap-2.5 sm:gap-3 tactile-press ${theme.primaryBtnExpense}`}
+          className={`w-full py-3.5 px-4 sm:px-5 font-display font-semibold text-sm sm:text-base rounded-2xl flex items-center justify-center gap-2.5 sm:gap-3 tactile-press ${theme.primaryBtnExpense}`}
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />

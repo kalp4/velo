@@ -3086,13 +3086,13 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
 
         <div className={`p-3.5 rounded-3xl space-y-2.5 ${theme.card}`}>
           <div className="flex items-center justify-between gap-2">
-            <span className={`text-[10.5px] font-display font-bold uppercase tracking-wider ${theme.textSecondary}`}>
+            <span className={`text-[10.5px] font-display font-semibold uppercase tracking-[0.08em] ${theme.textMuted}`}>
               Total Balance
             </span>
             {syncStatusNode}
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className={`text-[23px] leading-tight font-display font-bold tracking-tight tabular-nums truncate ${theme.textPrimary}`}>
+            <span className={`text-[24px] leading-tight font-display font-bold tracking-tight tabular-nums truncate ${theme.textPrimary}`}>
               {formattedTotalBalance}
             </span>
             {renderPrivacyToggle()}
@@ -3106,9 +3106,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
               setAccountDraft({ mode: 'create' });
             }}
             aria-label="Add new account"
-            className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.pillActive}`}
+            className={`w-full py-2 rounded-full text-xs font-display font-semibold tactile-press ${theme.pillActive}`}
           >
-            + Account
+            + New Account
           </button>
         </div>
 
@@ -3116,7 +3116,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           role="tablist"
           aria-label="Desktop navigation"
           aria-orientation="vertical"
-          className="flex-1 space-y-1.5"
+          className="flex-1 space-y-1"
         >
           {NAV_TABS.map((tab) => {
             const active = navActiveTab === tab.id;
@@ -3129,12 +3129,12 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                 onClick={() => selectTab(tab.id)}
                 className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-display flex items-center gap-3 transition-all tactile-press ${
                   active
-                    ? theme.pillActive
+                    ? theme.sidebarTabActive || theme.pillActive
                     : `${theme.textSecondary} border border-transparent ${theme.sidebarTabHover}`
                 }`}
               >
-                <NavIcon id={tab.id} active={active} isDark={isDark} lensColor={active ? theme.lensBgHex : ''} />
-                <span className={active ? 'font-extrabold' : 'font-semibold'}>{tab.label}</span>
+                <NavIcon id={tab.id} active={active} isDark={isDark} />
+                <span className={active ? 'font-bold' : 'font-medium'}>{tab.label}</span>
               </button>
             );
           })}
@@ -3197,17 +3197,17 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         )}
 
         {/* Mobile & iPad Portrait Header */}
-        <header className={`relative z-20 px-5 pt-0.5 pb-1.5 flex items-center justify-between gap-2 shrink-0 lg:hidden ${theme.bg}`}>
+        <header className={`relative z-20 px-5 pt-1 pb-2 flex items-center justify-between gap-2 shrink-0 lg:hidden ${theme.bg}`}>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className={`text-[11px] font-display font-bold uppercase tracking-wider ${theme.textSecondary}`}>
+              <span className={`text-[10.5px] font-display font-semibold uppercase tracking-[0.08em] ${theme.textMuted}`}>
                 Total Balance
               </span>
               {syncStatusNode}
             </div>
 
-            <div className="flex items-center gap-2 min-w-0">
-              <span className={`text-[24px] sm:text-[28px] leading-tight font-display font-bold tracking-tight tabular-nums truncate ${theme.textPrimary}`}>
+            <div className="flex items-center gap-2 min-w-0 mt-0.5">
+              <span className={`text-[26px] sm:text-[30px] leading-tight font-display font-bold tracking-tight tabular-nums truncate ${theme.textPrimary}`}>
                 {formattedTotalBalance}
               </span>
               {renderPrivacyToggle()}
@@ -3223,7 +3223,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
               setAccountDraft({ mode: 'create' });
             }}
             aria-label="Add new account"
-            className={`px-3.5 py-2 rounded-full text-xs font-display font-bold shrink-0 tactile-press ${theme.pillActive}`}
+            className={`px-3.5 py-2 rounded-full text-xs font-display font-semibold shrink-0 tactile-press ${theme.pillActive}`}
           >
             + Account
           </button>
@@ -3607,7 +3607,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           onPointerMove={onDockPointerMove}
           onPointerUp={onDockPointerEnd}
           onPointerCancel={onDockPointerEnd}
-          className={`pointer-events-auto relative flex items-stretch w-full max-w-[388px] h-[60px] p-[5px] rounded-full touch-none transition-transform duration-200 ease-out ${
+          className={`pointer-events-auto relative flex items-stretch w-full max-w-[388px] h-[58px] p-[5px] rounded-full touch-none transition-transform duration-200 ease-out ${
             scrubProgress !== null ? 'scale-[1.02]' : 'scale-100'
           } ${theme.dockBar}`}
         >

@@ -115,9 +115,9 @@ export function isColorDark(hex) {
 export function getContrastInkColor(hex, isDark = true) {
   const clean = String(hex || '').replace('#', '');
   const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return isDark ? '#120509' : '#240710';
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return isDark ? '#0A0D12' : '#0F172A';
   const lum = getRelativeLuminance(`#${full}`);
-  return lum > 0.179 ? (isDark ? '#120509' : '#240710') : '#FFFFFF';
+  return lum > 0.179 ? (isDark ? '#0A0D12' : '#0F172A') : '#FFFFFF';
 }
 
 export function pickBestContrastInk(bgHex, darkCandidate = '#120509', lightCandidate = '#FFFFFF') {
@@ -156,58 +156,58 @@ export function ensureAccessibleColor(fgHex, bgHex, minRatio = 4.5, darkTarget =
 }
 
 export const OBSIDIAN_PALETTE = {
-  canvas: '#120509',
-  surface: '#210A12',
-  elevated: '#2E0F1A',
-  well: '#18070D',
-  accent: '#FF4D79',
-  textPrimary: '#FFF5F7',
-  textSecondary: '#E5BDC8',
-  textMuted: '#C491A0',
-  outline: '#080103',
-  border: '#4D182A',
-  borderStrong: '#70243E',
-  income: '#00E676',
-  expense: '#FF4D6D',
-  transfer: '#FFC42E',
-  info: '#38C8FF',
-  incomeText: '#00E676',
-  expenseText: '#FF6B88',
-  transferText: '#FFD04D',
-  infoText: '#5CD6FF',
-  dockBg: '#270C15',
-  activeSurface: '#FF4D79',
-  activeInk: '#120509',
-  textAccent: '#FF668C',
-  focus: '#FF4D79',
+  canvas: '#0A0D12',
+  surface: '#121721',
+  elevated: '#1A2230',
+  well: '#0D1118',
+  accent: '#5B9DFF',
+  textPrimary: '#F8FAFC',
+  textSecondary: '#CBD5E1',
+  textMuted: '#94A3B8',
+  outline: '#040609',
+  border: '#1E293B',
+  borderStrong: '#334155',
+  income: '#10B981',
+  expense: '#F43F5E',
+  transfer: '#F59E0B',
+  info: '#38BDF8',
+  incomeText: '#34D399',
+  expenseText: '#FB7185',
+  transferText: '#FBBF24',
+  infoText: '#7DD3FC',
+  dockBg: '#141B26',
+  activeSurface: '#5B9DFF',
+  activeInk: '#080C12',
+  textAccent: '#7DB3FF',
+  focus: '#5B9DFF',
   isSignatureLight: false
 };
 
 export const PORCELAIN_PALETTE = {
-  canvas: '#FAF0F3',
+  canvas: '#F4F6FA',
   surface: '#FFFFFF',
   elevated: '#FFFFFF',
-  well: '#F2DCE2',
-  accent: '#8C1034',
-  textPrimary: '#240710',
-  textSecondary: '#572434',
-  textMuted: '#6E3B4B',
-  outline: '#240710',
-  border: '#E5C3CD',
-  borderStrong: '#C48E9F',
-  income: '#007A4D',
-  expense: '#C8103B',
-  transfer: '#B54E00',
-  info: '#005EB8',
-  incomeText: '#006B47',
-  expenseText: '#B80D36',
-  transferText: '#9E4400',
-  infoText: '#0052A3',
+  well: '#E9EEF5',
+  accent: '#1D4ED8',
+  textPrimary: '#0F172A',
+  textSecondary: '#475569',
+  textMuted: '#526074',
+  outline: '#0F172A',
+  border: '#DDE4F0',
+  borderStrong: '#BCC7DA',
+  income: '#059669',
+  expense: '#E11D48',
+  transfer: '#D97706',
+  info: '#0284C7',
+  incomeText: '#047857',
+  expenseText: '#BE123C',
+  transferText: '#B45309',
+  infoText: '#0369A1',
   dockBg: '#FFFFFF',
-  activeSurface: '#8C1034',
+  activeSurface: '#1D4ED8',
   activeInk: '#FFFFFF',
-  textAccent: '#8C1034',
-  focus: '#8C1034',
+  textAccent: '#1D4ED8',
+  focus: '#1D4ED8',
   isSignatureLight: false
 };
 
@@ -240,8 +240,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'default',
     family: 'default',
-    name: 'Burgundy Noir',
-    tagline: 'Rich burgundy & crisp rose-crimson',
+    name: 'Midnight Slate',
+    tagline: 'Deep obsidian slate & crisp cobalt',
     nativeMode: 'dark',
     isSignature: true,
     dark: OBSIDIAN_PALETTE,
@@ -654,7 +654,7 @@ export function createStarterPalette(mode = 'dark') {
     canvas: base.canvas,
     surface: base.surface,
     well: base.well,
-    accent: mode === 'light' ? '#8C1034' : '#FF4D79',
+    accent: base.accent,
     textPrimary: base.textPrimary,
     outline: base.outline,
     textMuted: null,
@@ -668,8 +668,8 @@ export function createStarterPalette(mode = 'dark') {
 
 export function deriveOppositePalette(sourcePalette, targetMode = 'light') {
   const src = sourcePalette || OBSIDIAN_PALETTE;
-  const accentHsl = hexToHsl(src.accent || '#38BDF8');
-  const canvasHsl = hexToHsl(src.canvas || '#120509');
+  const accentHsl = hexToHsl(src.accent || '#5B9DFF');
+  const canvasHsl = hexToHsl(src.canvas || '#0A0D12');
   const baseHue = canvasHsl.s > 8 ? canvasHsl.h : accentHsl.h;
 
   const preserveOptionals = {
@@ -1029,7 +1029,7 @@ function sanitizeSinglePalette(rawPalette, targetMode) {
     canvas: normalizeHex(p.canvas, fallback.canvas),
     surface: normalizeHex(p.surface, fallback.surface),
     well: normalizeHex(p.well, fallback.well),
-    accent: normalizeHex(p.accent, targetMode === 'light' ? '#8C1034' : '#FF4D79'),
+    accent: normalizeHex(p.accent, fallback.accent),
     textPrimary: normalizeHex(p.textPrimary, fallback.textPrimary),
     outline: normalizeHex(p.outline, fallback.outline),
     textMuted: sanitizeOptional(p.textMuted),
@@ -1470,6 +1470,7 @@ export function buildCssVarsForPalette(palette) {
   const isDark = Boolean(p.isDark);
   const outlineRgb = hexToRgbTriplet(p.outline);
   const surfaceRgb = hexToRgbTriplet(p.surface);
+  const dockBgRgb = hexToRgbTriplet(p.dockBg || p.surface);
   const accentRgb = hexToRgbTriplet(p.accent);
   const incomeRgb = hexToRgbTriplet(p.income);
   const expenseRgb = hexToRgbTriplet(p.expense);
@@ -1484,68 +1485,62 @@ export function buildCssVarsForPalette(palette) {
   const onInfo = pickBestContrastInk(p.info, p.outline, '#FFFFFF');
 
   const sheen = isDark
-    ? 'linear-gradient(180deg, rgba(247, 248, 250, 0.05) 0%, rgba(247, 248, 250, 0) 48%)'
-    : 'linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 55%)';
+    ? 'linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0) 50%)'
+    : 'linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 55%)';
 
   const cardShadow = isDark
-    ? `inset 0 1px 0 rgba(247, 248, 250, 0.04), 0 2px 0 ${p.outline}`
-    : `inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 rgba(${outlineRgb}, 0.08)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 4px 16px -4px rgba(0, 0, 0, 0.42)'
+    : `0 1px 3px rgba(${outlineRgb}, 0.05), 0 4px 14px -4px rgba(${outlineRgb}, 0.06)`;
 
   const elevatedShadow = isDark
-    ? `inset 0 1px 0 rgba(247, 248, 250, 0.06), 0 3px 0 ${p.outline}`
-    : `0 3px 0 rgba(${outlineRgb}, 0.14)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 8px 24px -6px rgba(0, 0, 0, 0.5)'
+    : `0 2px 6px rgba(${outlineRgb}, 0.06), 0 10px 24px -6px rgba(${outlineRgb}, 0.08)`;
 
   const elevatedShadowActive = isDark
-    ? `0 1px 0 ${p.outline}`
-    : `0 1px 0 rgba(${outlineRgb}, 0.14)`;
+    ? '0 2px 8px rgba(0, 0, 0, 0.45)'
+    : `0 2px 6px rgba(${outlineRgb}, 0.08)`;
 
   const heroShadow = isDark
-    ? `inset 0 1px 0 rgba(247, 248, 250, 0.06), 0 5px 0 ${p.outline}`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.95), 0 5px 0 ${p.outline}`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 16px 38px -12px rgba(0, 0, 0, 0.62)'
+    : `0 4px 16px -4px rgba(${outlineRgb}, 0.07), 0 14px 32px -10px rgba(${outlineRgb}, 0.09)`;
 
   const pillIdleShadow = isDark
-    ? `inset 0 1px 0 rgba(247, 248, 250, 0.04), 0 2px 0 ${p.outline}`
-    : `inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 0 rgba(${outlineRgb}, 0.09)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 4px rgba(0, 0, 0, 0.28)'
+    : `0 1px 2px rgba(${outlineRgb}, 0.05)`;
 
-  const darkHighlightAlpha = p.activeInk === '#FFFFFF' ? 0.16 : 0.4;
+  const darkHighlightAlpha = p.activeInk === '#FFFFFF' ? 0.16 : 0.34;
 
   const pillActiveShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 3px 0 ${p.outline}`
-    : p.isSignatureLight
-    ? `0 3px 0 rgba(${outlineRgb}, 0.28)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 3px 0 rgba(${outlineRgb}, 0.26)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 6px 18px -4px rgba(${accentRgb}, 0.34), 0 2px 6px rgba(0, 0, 0, 0.32)`
+    : `inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 16px -4px rgba(${accentRgb}, 0.28), 0 1px 3px rgba(${outlineRgb}, 0.12)`;
 
   const pillActiveShadowPressed = isDark
-    ? `0 1px 0 ${p.outline}`
-    : `0 1px 0 rgba(${outlineRgb}, 0.26)`;
+    ? `0 2px 8px rgba(${accentRgb}, 0.24)`
+    : `0 2px 6px rgba(${accentRgb}, 0.22)`;
 
   const numpadShadow = isDark
-    ? `inset 0 1px 0 rgba(247, 248, 250, 0.08), 0 3px 0 ${p.outline}`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.95), 0 3px 0 ${p.outline}`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 2px 6px rgba(0, 0, 0, 0.36)'
+    : `inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(${outlineRgb}, 0.08), 0 2px 6px rgba(${outlineRgb}, 0.05)`;
 
   const primaryBtnShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 4px 0 ${p.outline}`
-    : p.isSignatureLight
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, 0.16), 0 4px 0 rgba(${outlineRgb}, 0.28)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 4px 0 ${p.outline}`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 8px 22px -6px rgba(${accentRgb}, 0.42), 0 2px 8px rgba(0, 0, 0, 0.36)`
+    : `inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 22px -6px rgba(${accentRgb}, 0.34), 0 2px 6px rgba(${outlineRgb}, 0.14)`;
 
   const primaryBtnShadowActive = isDark
-    ? `0 2px 0 ${p.outline}`
-    : p.isSignatureLight
-    ? `0 2px 0 rgba(${outlineRgb}, 0.28)`
-    : `0 2px 0 ${p.outline}`;
+    ? `0 2px 10px -2px rgba(${accentRgb}, 0.34)`
+    : `0 2px 8px -2px rgba(${accentRgb}, 0.28)`;
 
   const dockShadow = isDark
-    ? `inset 0 1.5px 0 rgba(247, 248, 250, 0.1), 0 4px 0 ${p.outline}, 0 14px 32px rgba(0, 0, 0, 0.62)`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.95), 0 4px 0 ${p.outline}, 0 12px 28px rgba(${outlineRgb}, 0.18)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 16px 40px -8px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35)'
+    : `inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 14px 36px -8px rgba(${outlineRgb}, 0.16), 0 2px 8px rgba(${outlineRgb}, 0.06)`;
 
   const lensShadow = isDark
-    ? `inset 0 1.5px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 2px 0 ${p.outline}`
-    : `inset 0 1.5px 0 rgba(255, 255, 255, 0.22), 0 2px 0 rgba(${outlineRgb}, 0.3)`;
+    ? `inset 0 1px 0 rgba(255, 255, 255, ${darkHighlightAlpha}), 0 4px 14px -3px rgba(${accentRgb}, 0.38)`
+    : `inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 12px -3px rgba(${accentRgb}, 0.32)`;
 
   const sheetShadow = isDark
-    ? `0 8px 0 ${p.outline}`
-    : `0 8px 0 rgba(${outlineRgb}, 0.18)`;
+    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 64px -12px rgba(0, 0, 0, 0.72), 0 4px 16px rgba(0, 0, 0, 0.35)'
+    : `0 24px 60px -12px rgba(${outlineRgb}, 0.22), 0 4px 16px rgba(${outlineRgb}, 0.08)`;
 
   return {
     '--v-canvas': p.canvas,
@@ -1569,6 +1564,7 @@ export function buildCssVarsForPalette(palette) {
     '--v-active-ink': p.activeInk,
     '--v-focus': p.focus,
     '--v-dock-bg': p.dockBg,
+    '--v-dock-bg-rgb': dockBgRgb,
     '--v-lens-bg': p.activeSurface,
     '--v-lens-ink': p.activeInk,
     '--v-income': p.income,
@@ -1603,34 +1599,34 @@ export function buildCssVarsForPalette(palette) {
     '--v-lens-shadow': lensShadow,
     '--v-sheet-shadow': sheetShadow,
     '--v-app-frame-shadow': isDark
-      ? '0 12px 48px rgba(0, 0, 0, 0.65)'
-      : `0 12px 48px rgba(${outlineRgb}, 0.1)`,
-    '--v-input-shadow': isDark ? 'inset 0 2px 0 rgba(0, 0, 0, 0.4)' : 'none',
+      ? '0 20px 64px rgba(0, 0, 0, 0.6)'
+      : `0 16px 48px rgba(${outlineRgb}, 0.09)`,
+    '--v-input-shadow': isDark ? 'inset 0 1px 3px rgba(0, 0, 0, 0.32)' : 'inset 0 1px 2px rgba(15, 23, 42, 0.04)',
     '--v-seg-shadow': isDark
-      ? 'inset 0 2px 0 rgba(0, 0, 0, 0.45)'
-      : `inset 0 1px 2px rgba(${outlineRgb}, 0.08)`,
+      ? 'inset 0 1px 2px rgba(0, 0, 0, 0.36)'
+      : `inset 0 1px 2px rgba(${outlineRgb}, 0.06)`,
     '--v-auth-frame-shadow': isDark
-      ? `0 14px 48px rgba(0, 0, 0, 0.55), 0 6px 0 ${p.outline}`
-      : `0 14px 44px rgba(${outlineRgb}, 0.12), 0 6px 0 ${p.outline}`,
-    '--v-list-hover': isDark ? p.elevated : mixHex(p.surface, p.well, 0.45),
+      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 64px rgba(0, 0, 0, 0.6)'
+      : `0 20px 56px rgba(${outlineRgb}, 0.11)`,
+    '--v-list-hover': isDark ? p.elevated : mixHex(p.surface, p.well, 0.5),
     '--v-numpad-special-text': isDark
       ? ensureAccessibleColor(p.textAccent, p.elevated, 4.5, p.outline, p.textPrimary)
       : p.textPrimary,
     '--v-numpad-special-bg': isDark ? p.elevated : p.well,
-    '--v-numpad-special-hover': isDark ? mixHex(p.elevated, p.textPrimary, 0.06) : mixHex(p.well, p.outline, 0.07),
-    '--v-numpad-border': isDark ? p.outline : `rgba(${outlineRgb}, 0.85)`,
-    '--v-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.18)`,
-    '--v-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.40)`,
-    '--v-input-border': isDark ? p.border : `rgba(${outlineRgb}, 0.26)`,
-    '--v-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.14)`,
-    '--v-dash-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.28)`,
-    '--v-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.18)`,
+    '--v-numpad-special-hover': isDark ? mixHex(p.elevated, p.textPrimary, 0.06) : mixHex(p.well, p.outline, 0.06),
+    '--v-numpad-border': isDark ? mixHex(p.surface, p.textPrimary, 0.12) : `rgba(${outlineRgb}, 0.11)`,
+    '--v-card-border': isDark ? p.border : `rgba(${outlineRgb}, 0.09)`,
+    '--v-elevated-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.15)`,
+    '--v-input-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.14)`,
+    '--v-subtle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.07)`,
+    '--v-dash-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.22)`,
+    '--v-divider': isDark ? p.border : `rgba(${outlineRgb}, 0.10)`,
     '--v-cta-idle-bg': isDark ? p.surface : p.well,
-    '--v-cta-idle-border': isDark ? p.border : `rgba(${outlineRgb}, 0.22)`,
-    '--v-halo-accent-alpha': isDark ? '0.12' : '0.24',
-    '--v-halo-info-alpha': isDark ? '0.05' : '0.09',
-    '--v-handle-color': isDark ? `rgba(${hexToRgbTriplet(p.textMuted)}, 0.45)` : `rgba(${outlineRgb}, 0.25)`,
-    '--v-nav-lens-border': p.outline,
+    '--v-cta-idle-border': isDark ? p.borderStrong : `rgba(${outlineRgb}, 0.14)`,
+    '--v-halo-accent-alpha': isDark ? '0.11' : '0.14',
+    '--v-halo-info-alpha': isDark ? '0.06' : '0.07',
+    '--v-handle-color': isDark ? `rgba(${hexToRgbTriplet(p.textMuted)}, 0.45)` : `rgba(${outlineRgb}, 0.22)`,
+    '--v-nav-lens-border': isDark ? 'rgba(255, 255, 255, 0.14)' : `rgba(${outlineRgb}, 0.08)`,
     '--v-badge-on-outline': ensureAccessibleColor(p.accent, p.outline, 4.5, '#0F172A', '#FFFFFF'),
     '--v-edit-idle-bg': isDark ? p.elevated : p.well,
     '--v-edit-idle-hover': p.isSignatureLight ? p.textPrimary : p.textAccent
@@ -1830,6 +1826,7 @@ export function getThemeTokens(themeInput) {
     stickyHeader: 'v-sticky-header',
     spinnerBorder: 'v-spinner-border',
     sidebarTabHover: 'v-sidebar-tab-hover',
+    sidebarTabActive: 'v-sidebar-tab-active',
     authFrame: 'v-auth-frame',
     authLogoBox: 'v-auth-logo-box',
     authBadgeShadow: 'v-auth-badge-shadow',

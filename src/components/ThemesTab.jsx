@@ -75,12 +75,12 @@ function ThemeVariantTile({
       onClick={onClick}
       aria-label={`Apply ${modeLabel} variant`}
       aria-pressed={isSelectedVariant}
-      className={`text-left rounded-2xl p-2 space-y-1.5 border-2 transition-transform cursor-pointer tactile-press relative overflow-hidden ${
+      className={`text-left rounded-2xl p-2 space-y-1.5 border transition-transform cursor-pointer tactile-press relative overflow-hidden ${
         isSelectedVariant ? 'ring-2 ring-offset-1 scale-[1.01]' : 'opacity-92 hover:opacity-100'
       }`}
       style={{
         backgroundColor: resolved.canvas,
-        borderColor: isSelectedVariant ? resolved.focus : resolved.outline,
+        borderColor: isSelectedVariant ? resolved.focus : resolved.borderStrong,
         color: resolved.textPrimary,
         '--tw-ring-color': resolved.focus,
         '--tw-ring-offset-color': resolved.canvas
@@ -95,8 +95,8 @@ function ThemeVariantTile({
           <span>{modeLabel}</span>
         </span>
         <span
-          className="w-2 h-2 rounded-full border shrink-0"
-          style={{ backgroundColor: resolved.accent, borderColor: resolved.outline }}
+          className="w-2 h-2 rounded-full shrink-0"
+          style={{ backgroundColor: resolved.accent }}
         />
       </div>
 
@@ -104,8 +104,7 @@ function ThemeVariantTile({
         className="rounded-xl p-1.5 border space-y-1.5"
         style={{
           backgroundColor: resolved.surface,
-          borderColor: isSignatureLight ? resolved.outline : resolved.borderStrong,
-          boxShadow: `0 2px 0 ${resolved.outline}`
+          borderColor: resolved.border
         }}
       >
         <div className="flex items-center justify-between gap-1">
@@ -145,29 +144,28 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
 
   return (
     <div
-      className="rounded-2xl p-3.5 space-y-2.5 border-2 transition-colors"
+      className="rounded-2xl p-3.5 space-y-2.5 border transition-colors"
       style={{
         backgroundColor: resolved.canvas,
-        borderColor: resolved.outline,
+        borderColor: resolved.borderStrong,
         color: resolved.textPrimary
       }}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
-            className="w-2.5 h-2.5 rounded-full border shrink-0"
-            style={{ backgroundColor: resolved.accent, borderColor: resolved.outline }}
+            className="w-2.5 h-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: resolved.accent }}
           />
           <span className="text-xs font-display font-bold truncate" style={{ color: resolved.textPrimary }}>
             ₹24,850
           </span>
         </div>
         <span
-          className="px-1.5 py-0.5 rounded-full text-[9.5px] font-display font-bold border"
+          className="px-1.5 py-0.5 rounded-full text-[9.5px] font-display font-bold"
           style={{
             backgroundColor: resolved.income,
-            color: pickBestContrastInk(resolved.income, resolved.outline, '#FFFFFF'),
-            borderColor: resolved.outline
+            color: pickBestContrastInk(resolved.income, resolved.outline, '#FFFFFF')
           }}
         >
           +12%
@@ -175,11 +173,10 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
       </div>
 
       <div
-        className="rounded-xl p-2.5 border-2 space-y-2"
+        className="rounded-xl p-2.5 border space-y-2"
         style={{
           backgroundColor: resolved.surface,
-          borderColor: isSignatureLight ? resolved.outline : resolved.borderStrong,
-          boxShadow: `0 3px 0 ${resolved.outline}`
+          borderColor: resolved.border
         }}
       >
         <div className="flex items-center justify-between gap-1.5">
@@ -200,7 +197,7 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
               className="w-5 h-5 rounded-md text-[10px] font-display font-bold flex items-center justify-center border"
               style={{
                 backgroundColor: resolved.elevated,
-                borderColor: resolved.outline,
+                borderColor: resolved.border,
                 color: resolved.textPrimary
               }}
             >
@@ -210,7 +207,7 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
               className="w-5 h-5 rounded-md text-[10px] font-display font-bold flex items-center justify-center border"
               style={{
                 backgroundColor: resolved.elevated,
-                borderColor: resolved.outline,
+                borderColor: resolved.border,
                 color: resolved.expenseText
               }}
             >
@@ -218,11 +215,10 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
             </span>
           </div>
           <span
-            className="px-2.5 py-0.5 rounded-full text-[10px] font-display font-extrabold border"
+            className="px-2.5 py-0.5 rounded-full text-[10px] font-display font-bold"
             style={{
               backgroundColor: resolved.activeSurface,
-              color: resolved.activeInk,
-              borderColor: resolved.outline
+              color: resolved.activeInk
             }}
           >
             Save Expense
@@ -339,8 +335,8 @@ function ColorSlotInput({ theme, label, hint, value, autoValue, isOptional = fal
 }
 
 const SURFACE_DEPTH_OPTIONS = [
-  { id: 'tactile', label: 'Tactile' },
-  { id: 'flat', label: 'Flat' }
+  { id: 'tactile', label: 'Elevated' },
+  { id: 'flat', label: 'Minimal' }
 ];
 
 export function ThemesTab({
@@ -724,9 +720,9 @@ export function ThemesTab({
         {onChangeSurfaceStyle && (
           <div className={`px-3 py-2 rounded-2xl flex items-center justify-between gap-2 ${theme.cardSubtle}`}>
             <div className="min-w-0">
-              <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Button Style</p>
+              <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>Surface Depth</p>
               <p className={`text-[10.5px] font-medium truncate ${theme.textMuted}`}>
-                3D tactile shadows or flat minimal buttons &amp; cards
+                Soft layered depth or minimal flat surfaces
               </p>
             </div>
             <SegmentedControl
@@ -811,7 +807,7 @@ export function ThemesTab({
                       activeVariant: resolvedMode
                     });
                   }}
-                  className={`p-4 rounded-3xl border-2 border-dashed flex flex-col items-center justify-center text-center gap-2 min-h-[186px] cursor-pointer tactile-press ${theme.dashBorder} ${theme.textSecondary}`}
+                  className={`p-4 rounded-3xl border border-dashed flex flex-col items-center justify-center text-center gap-2 min-h-[186px] cursor-pointer tactile-press ${theme.dashBorder} ${theme.textSecondary}`}
                 >
                   <span
                     className={`w-10 h-10 rounded-2xl flex items-center justify-center text-lg font-display font-bold ${theme.accentBadge} ${theme.iconBadge}`}

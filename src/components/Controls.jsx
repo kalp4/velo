@@ -7,18 +7,52 @@ import { playQuickChip, playTabSwitch } from '../sounds';
 export function BrandLogo({ className = 'w-16 h-16' }) {
   return (
     <svg
-      viewBox="70 50 375 415"
+      viewBox="0 0 512 512"
       className={`${className} shrink-0 select-none`}
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <rect x="108" y="224" width="316" height="220" rx="44" fill="#111110" />
-      <rect x="164" y="144" width="56" height="116" rx="14" fill="#F26B5B" stroke="#111110" strokeWidth="10" />
-      <rect x="236" y="106" width="56" height="154" rx="14" fill="#52B788" stroke="#111110" strokeWidth="10" />
-      <rect x="308" y="68" width="56" height="192" rx="14" fill="#F4B942" stroke="#111110" strokeWidth="10" />
-      <rect x="96" y="212" width="316" height="216" rx="44" fill="#D8CBB3" stroke="#111110" strokeWidth="11" />
-      <rect x="324" y="290" width="102" height="64" rx="32" fill="#282825" stroke="#111110" strokeWidth="10" />
-      <circle cx="358" cy="322" r="13" fill="#F4B942" stroke="#111110" strokeWidth="7" />
+      <defs>
+        <linearGradient id="velo-logo-bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#0F1520" />
+          <stop offset="100%" stopColor="#080B10" />
+        </linearGradient>
+        <radialGradient id="velo-logo-glow" cx="76%" cy="24%" r="65%">
+          <stop offset="0%" stopColor="#5B9DFF" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#5B9DFF" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="velo-logo-card" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#1E293B" />
+          <stop offset="100%" stopColor="#111827" />
+        </linearGradient>
+        <linearGradient id="velo-logo-accent" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#3B82F6" />
+          <stop offset="100%" stopColor="#60A5FA" />
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#velo-logo-bg)" />
+      <rect width="512" height="512" rx="116" fill="url(#velo-logo-glow)" />
+      <rect x="108" y="128" width="296" height="176" rx="36" fill="url(#velo-logo-accent)" />
+      <rect x="128" y="168" width="256" height="150" rx="30" fill="#10B981" />
+      <rect
+        x="88"
+        y="198"
+        width="336"
+        height="204"
+        rx="40"
+        fill="url(#velo-logo-card)"
+        stroke="#FFFFFF"
+        strokeOpacity="0.16"
+        strokeWidth="4"
+      />
+      <path
+        d="M206 266 L256 344 L306 266"
+        fill="none"
+        stroke="#F8FAFC"
+        strokeWidth="22"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -51,7 +85,7 @@ export function NavIcon({ id, active, isDark = true, lensColor = '' }) {
         <rect x="2.5" y="4.5" width="19" height="15" rx="3.5" />
         <path
           strokeLinecap="round"
-          stroke={active ? (lensColor || `var(--v-lens-bg, ${isDark ? '#C8FF2E' : '#111318'})`) : 'currentColor'}
+          stroke={active ? (lensColor || `var(--v-lens-bg, ${isDark ? '#5B9DFF' : '#1D4ED8'})`) : 'currentColor'}
           strokeWidth="2.2"
           d="M2.5 9.5h19M6.5 14.5h4"
         />
@@ -502,7 +536,7 @@ export function BottomSheet({
       aria-modal="true"
       aria-label={title}
       onClick={dismissSheet}
-      className={`fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-end md:items-center justify-center p-3 md:p-6 transition-opacity duration-200 ${
+      className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-md flex items-end md:items-center justify-center p-3 md:p-6 transition-opacity duration-200 ${
         entered && !closing ? 'opacity-100' : 'opacity-0'
       }`}
     >
@@ -510,7 +544,7 @@ export function BottomSheet({
         onClick={(e) => e.stopPropagation()}
         onSubmit={onSubmit}
         aria-busy={busy}
-        className={`w-full max-w-md md:max-w-lg lg:max-w-xl max-h-[88dvh] overflow-y-auto custom-scroll rounded-[32px] md:rounded-[28px] p-5 pt-2.5 md:pt-5 pb-[max(env(safe-area-inset-bottom,0px),20px)] md:pb-5 space-y-3.5 ${theme.sheetBg}`}
+        className={`w-full max-w-md md:max-w-lg lg:max-w-xl max-h-[88dvh] overflow-y-auto custom-scroll rounded-[28px] p-5 pt-2.5 md:pt-5 pb-[max(env(safe-area-inset-bottom,0px),20px)] md:pb-5 space-y-3.5 ${theme.sheetBg}`}
         style={{
           transform,
           transition: isDragging ? 'none' : 'transform 250ms cubic-bezier(0.32, 0.72, 0, 1)'

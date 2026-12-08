@@ -384,7 +384,7 @@ export function KeypadTab({
 
         {/* Primary Amount Display & Context Controls */}
         <div
-          className={`w-full max-w-full py-2 px-3.5 md:py-4 md:px-5 rounded-3xl flex flex-col items-center justify-center relative shrink-0 overflow-hidden transition-colors duration-200 ${heroSurfaceClass}`}
+          className={`w-full max-w-full py-2.5 px-4 md:py-4 md:px-5 rounded-[26px] flex flex-col items-center justify-center relative shrink-0 overflow-hidden transition-colors duration-200 ${heroSurfaceClass}`}
         >
           <div
             aria-hidden="true"
@@ -812,7 +812,7 @@ export function KeypadTab({
               onPointerUp={cancelClearHold}
               onPointerLeave={cancelClearHold}
               onPointerCancel={cancelClearHold}
-              className={`h-full min-h-[36px] max-h-[68px] md:h-[58px] lg:h-full md:max-h-none rounded-[20px] text-xl font-display font-bold tabular-nums flex items-center justify-center tactile-press ${
+              className={`h-full min-h-[36px] max-h-[68px] md:h-[58px] lg:h-full md:max-h-none rounded-2xl text-xl font-display font-semibold tabular-nums flex items-center justify-center tactile-press ${
                 key === 'DEL'
                   ? theme.numpadKeyDelete
                   : key === '.'
@@ -838,7 +838,7 @@ export function KeypadTab({
         <button
           type="button"
           onClick={onSubmitTransaction}
-          className={`w-full py-2.5 sm:py-3 md:py-3.5 rounded-full font-display font-bold text-sm tracking-wide transition-all duration-150 tactile-press shrink-0 ${
+          className={`w-full py-2.5 sm:py-3 md:py-3.5 rounded-full font-display font-semibold text-sm tracking-wide transition-all duration-150 tactile-press shrink-0 ${
             numericAmount <= 0 ? theme.ctaIdle : primaryBtnClass
           }`}
         >

@@ -3,8 +3,8 @@
   "short_name": "Velo",
   "start_url": "/?quickAdd=true",
   "display": "standalone",
-  "background_color": "#120509",
-  "theme_color": "#120509",
+  "background_color": "#0A0D12",
+  "theme_color": "#0A0D12",
   "orientation": "any",
   "icons": [
     {

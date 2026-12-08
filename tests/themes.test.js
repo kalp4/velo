@@ -312,8 +312,8 @@ test('getThemeTokens and buildCssVarsForPalette expose full semantic CSS vars an
 
   const darkVars = buildCssVarsForPalette(darkTokens.palette);
   const lightVars = buildCssVarsForPalette(lightTokens.palette);
-  assert.equal(darkVars['--v-expense-text'], '#FF6B88');
-  assert.equal(lightVars['--v-expense-text'], '#B80D36');
+  assert.equal(darkVars['--v-expense-text'], '#FB7185');
+  assert.equal(lightVars['--v-expense-text'], '#BE123C');
   assert.ok(darkVars['--v-income-text'] && lightVars['--v-income-text']);
   assert.ok(darkVars['--v-transfer-text'] && lightVars['--v-transfer-text']);
   assert.ok(darkVars['--v-info-text'] && lightVars['--v-info-text']);
@@ -327,10 +327,10 @@ test('getThemeTokens and buildCssVarsForPalette expose full semantic CSS vars an
 test('hex helpers and contrast ink behave reliably', () => {
   assert.equal(normalizeHex('abc'), '#AABBCC');
   assert.equal(normalizeHex('invalid', '#123'), '#112233');
-  assert.equal(isColorDark('#120509'), true);
-  assert.equal(isColorDark('#FAF0F3'), false);
-  assert.equal(getContrastInkColor('#FFFFFF', false), '#240710');
-  assert.equal(getContrastInkColor('#120509', true), '#FFFFFF');
+  assert.equal(isColorDark('#0A0D12'), true);
+  assert.equal(isColorDark('#F4F6FA'), false);
+  assert.equal(getContrastInkColor('#FFFFFF', false), '#0F172A');
+  assert.equal(getContrastInkColor('#0A0D12', true), '#FFFFFF');
   assert.ok(getContrastRatio(ensureAccessibleColor('#2DD4BF', '#FFFFFF', 4.5), '#FFFFFF') >= 4.5);
 });
 

@@ -6,14 +6,14 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" id="apple-status-bar-meta" />
     <meta name="apple-mobile-web-app-title" content="Velo" />
-    <meta name="theme-color" content="#0C0F14" id="theme-color-meta" />
+    <meta name="theme-color" content="#0A0D12" id="theme-color-meta" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" id="ios-touch-icon" href="/logo.png" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
     <title>Velo</title>
@@ -35,7 +35,7 @@
           }
 
           var isDark = effectiveMode === 'dark';
-          var backgroundHex = isDark ? '#0C0F14' : '#F4F7F9';
+          var backgroundHex = isDark ? '#0A0D12' : '#F4F6FA';
           var normalizedFamily =
             savedFamily === 'system' || savedFamily === 'dark' || savedFamily === 'light' ? 'default' : savedFamily;
 
@@ -43,7 +43,15 @@
           if (rawPaintCache) {
             try {
               var paintCache = JSON.parse(rawPaintCache);
-              var variant = paintCache && paintCache.family === normalizedFamily ? paintCache[effectiveMode] : null;
+              var isLegacyBurgundyDefault =
+                paintCache &&
+                paintCache.family === 'default' &&
+                paintCache.dark &&
+                paintCache.dark.canvasHex === '#120509';
+              var variant =
+                !isLegacyBurgundyDefault && paintCache && paintCache.family === normalizedFamily
+                  ? paintCache[effectiveMode]
+                  : null;
               if (variant && variant.canvasHex) {
                 isDark = Boolean(variant.isDark);
                 backgroundHex = variant.canvasHex;
@@ -113,52 +121,50 @@
                 context.closePath();
               }
 
-              context.fillStyle = '#1e1e1c';
+              var bgGrad = context.createLinearGradient(0, 0, 512, 512);
+              bgGrad.addColorStop(0, '#0F1520');
+              bgGrad.addColorStop(1, '#080B10');
+              context.fillStyle = bgGrad;
               context.fillRect(0, 0, 512, 512);
 
-              context.save();
-              context.translate(-4, 8);
+              // Subtle top-right radial ambient glow
+              var halo = context.createRadialGradient(380, 120, 10, 380, 120, 300);
+              halo.addColorStop(0, 'rgba(91, 157, 255, 0.24)');
+              halo.addColorStop(1, 'rgba(91, 157, 255, 0)');
+              context.fillStyle = halo;
+              context.fillRect(0, 0, 512, 512);
 
-              context.fillStyle = '#111110';
-              traceRoundedRect(106, 224, 316, 224, 46);
+              // Back card layer (cobalt accent)
+              context.fillStyle = '#3B82F6';
+              traceRoundedRect(108, 128, 296, 176, 36);
               context.fill();
 
-              [
-                { x: 168, y: 146, w: 56, h: 120, color: '#F26B5B' },
-                { x: 240, y: 108, w: 56, h: 158, color: '#52B788' },
-                { x: 312, y: 68, w: 56, h: 198, color: '#F4B942' }
-              ].forEach(function (bar) {
-                context.fillStyle = bar.color;
-                traceRoundedRect(bar.x, bar.y, bar.w, bar.h, 14);
-                context.fill();
-                context.lineWidth = 8;
-                context.strokeStyle = '#111110';
-                context.stroke();
-              });
-
-              context.fillStyle = '#D8CBB3';
-              traceRoundedRect(100, 216, 316, 218, 44);
+              // Mid accent stripe (mint emerald)
+              context.fillStyle = '#10B981';
+              traceRoundedRect(128, 168, 256, 150, 30);
               context.fill();
-              context.lineWidth = 10;
-              context.strokeStyle = '#111110';
+
+              // Front dark titanium ledger card
+              var cardGrad = context.createLinearGradient(88, 198, 424, 404);
+              cardGrad.addColorStop(0, '#1E293B');
+              cardGrad.addColorStop(1, '#111827');
+              context.fillStyle = cardGrad;
+              traceRoundedRect(88, 198, 336, 204, 40);
+              context.fill();
+              context.lineWidth = 4;
+              context.strokeStyle = 'rgba(255, 255, 255, 0.16)';
               context.stroke();
 
-              context.fillStyle = '#2a2a27';
-              traceRoundedRect(324, 298, 102, 64, 32);
-              context.fill();
-              context.lineWidth = 9;
-              context.strokeStyle = '#111110';
-              context.stroke();
-
-              context.fillStyle = '#F4B942';
+              // Precision V monogram mark on card
               context.beginPath();
-              context.arc(358, 330, 13, 0, Math.PI * 2);
-              context.fill();
-              context.lineWidth = 6;
-              context.strokeStyle = '#111110';
+              context.moveTo(206, 266);
+              context.lineTo(256, 344);
+              context.lineTo(306, 266);
+              context.lineWidth = 22;
+              context.lineCap = 'round';
+              context.lineJoin = 'round';
+              context.strokeStyle = '#F8FAFC';
               context.stroke();
-
-              context.restore();
 
               var touchIcon = document.getElementById('ios-touch-icon');
               if (touchIcon) touchIcon.setAttribute('href', canvas.toDataURL('image/png'));
@@ -192,7 +198,7 @@
         overflow: hidden;
         overscroll-behavior: none;
         overscroll-behavior-x: none;
-        background-color: var(--v-canvas, #0C0F14);
+        background-color: var(--v-canvas, #0A0D12);
       }
       @media (display-mode: standalone) {
         :root,
