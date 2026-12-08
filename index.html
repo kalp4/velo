@@ -6,7 +6,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" id="apple-status-bar-meta" />
     <meta name="apple-mobile-web-app-title" content="Velo" />
-    <meta name="theme-color" content="#191B22" id="theme-color-meta" />
+    <meta name="theme-color" content="#121624" id="theme-color-meta" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" id="ios-touch-icon" href="/logo.png" />
     <link rel="manifest" href="/manifest.json" />
@@ -35,7 +35,7 @@
           }
 
           var isDark = effectiveMode === 'dark';
-          var backgroundHex = isDark ? '#191B22' : '#F4F2EC';
+          var backgroundHex = isDark ? '#121624' : '#F4F2EC';
           var normalizedFamily =
             savedFamily === 'system' || savedFamily === 'dark' || savedFamily === 'light' ? 'default' : savedFamily;
 
@@ -49,7 +49,8 @@
                 paintCache.dark &&
                 (paintCache.dark.canvasHex === '#120509' ||
                   paintCache.dark.canvasHex === '#0A0D12' ||
-                  paintCache.dark.canvasHex === '#090A0E');
+                  paintCache.dark.canvasHex === '#090A0E' ||
+                  paintCache.dark.canvasHex === '#191B22');
               var variant =
                 !isLegacyDefault && paintCache && paintCache.family === normalizedFamily
                   ? paintCache[effectiveMode]
@@ -202,7 +203,7 @@
         overflow: hidden;
         overscroll-behavior: none;
         overscroll-behavior-x: none;
-        background-color: var(--v-canvas, #191B22);
+        background-color: var(--v-canvas, #121624);
       }
       @media (display-mode: standalone) {
         :root,

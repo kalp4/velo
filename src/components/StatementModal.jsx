@@ -209,17 +209,17 @@ export function StatementModal({
       onSubmit={(event) => event.preventDefault()}
     >
       {/* Time Period Selection */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
+      <div className="space-y-2 w-full max-w-full min-w-0">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <span className={`text-[11px] font-display font-bold uppercase tracking-wide shrink-0 ${theme.textMuted}`}>
             Time Period
           </span>
-          <span className={`text-[11px] font-semibold tabular-nums truncate ${theme.textSecondary}`}>
+          <span className={`text-[11px] font-semibold tabular-nums truncate min-w-0 ${theme.textSecondary}`}>
             {activePeriod.periodText}
           </span>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 py-1 flex-nowrap md:flex-wrap md:overflow-visible md:px-0">
+        <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 py-1 flex-nowrap md:flex-wrap md:overflow-visible md:px-0">
           {STATEMENT_RANGE_PRESETS.map((preset) => (
             <SelectionChip
               key={preset.id}
@@ -232,7 +232,7 @@ export function StatementModal({
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full min-w-0">
           <div className="space-y-1 min-w-0">
             <label
               htmlFor="statement-from-date"
@@ -251,7 +251,7 @@ export function StatementModal({
                 if (!endInputValue) setCustomEnd(todayStr);
                 setRangeKey('custom');
               }}
-              className={`w-full min-w-0 rounded-2xl px-3 py-2 text-[16px] md:text-xs leading-snug font-semibold focus:outline-none ${theme.input}`}
+              className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] md:text-xs leading-snug font-semibold focus:outline-none ${theme.input}`}
             />
           </div>
           <div className="space-y-1 min-w-0">
@@ -274,7 +274,7 @@ export function StatementModal({
                 }
                 setRangeKey('custom');
               }}
-              className={`w-full min-w-0 rounded-2xl px-3 py-2 text-[16px] md:text-xs leading-snug font-semibold focus:outline-none ${theme.input}`}
+              className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] md:text-xs leading-snug font-semibold focus:outline-none ${theme.input}`}
             />
           </div>
         </div>

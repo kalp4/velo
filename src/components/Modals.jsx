@@ -94,7 +94,7 @@ export function AccountModal({
       busy={busy}
       onSubmit={handleSubmit}
     >
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
         <div className="space-y-1 min-w-0">
           <label className={`block truncate text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
             Account Name
@@ -106,7 +106,7 @@ export function AccountModal({
             onChange={(e) => setName(e.target.value)}
             pattern=".*\S.*"
             title="Enter a non-empty account name"
-            className={`w-full min-w-0 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold focus:outline-none ${theme.input}`}
+            className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold focus:outline-none ${theme.input}`}
             required
           />
         </div>
@@ -120,7 +120,7 @@ export function AccountModal({
             placeholder={activeCurrencyMeta.decimals === 0 ? '0' : activeCurrencyMeta.decimals === 3 ? '0.000' : '0.00'}
             value={balanceInput}
             onChange={(e) => setBalanceInput(e.target.value)}
-            className={`w-full min-w-0 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold tabular-nums focus:outline-none ${theme.input}`}
+            className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold tabular-nums focus:outline-none ${theme.input}`}
           />
         </div>
       </div>
@@ -148,7 +148,7 @@ export function AccountModal({
         <label className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
           Account Type
         </label>
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-2 pt-0.5">
+        <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-2 pt-0.5">
           {typeOptions.map((option) => (
             <SelectionChip
               key={option}
@@ -237,7 +237,7 @@ export function CategoryModal({
       busy={busy}
       onSubmit={handleSubmit}
     >
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2.5">
         <div className="space-y-1 min-w-0">
           <label className={`block truncate text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
             Category Name
@@ -249,7 +249,7 @@ export function CategoryModal({
             onChange={(e) => setName(e.target.value)}
             pattern=".*\S.*"
             title="Enter a non-empty category name"
-            className={`w-full min-w-0 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold focus:outline-none ${theme.input}`}
+            className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold focus:outline-none ${theme.input}`}
             required
           />
         </div>
@@ -264,7 +264,7 @@ export function CategoryModal({
             placeholder="No limit"
             value={budgetInput}
             onChange={(e) => setBudgetInput(e.target.value)}
-            className={`w-full min-w-0 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold tabular-nums focus:outline-none ${theme.input}`}
+            className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold tabular-nums focus:outline-none ${theme.input}`}
           />
         </div>
       </div>
@@ -538,7 +538,7 @@ export function TransactionModal({
       busy={busy}
       onSubmit={handleSubmit}
     >
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div className="space-y-1 min-w-0">
           <label className={`block truncate text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
             Amount ({activeSymbol}{showWalletCurrencies ? ` ${sourceMeta.code}` : ''})
@@ -554,7 +554,7 @@ export function TransactionModal({
                 recalcReceiveIfNeeded(e.target.value, sourceCurrency, destCurrency);
               }
             }}
-            className={`w-full min-w-0 rounded-2xl px-3 sm:px-3.5 py-2.5 text-[16px] leading-snug font-display font-bold tabular-nums focus:outline-none ${theme.input}`}
+            className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-display font-bold tabular-nums focus:outline-none ${theme.input}`}
             required
           />
         </div>
@@ -567,7 +567,7 @@ export function TransactionModal({
             max={dateInput > todayDateStr ? dateInput : todayDateStr}
             value={dateInput}
             onChange={(e) => setDateInput(e.target.value)}
-            className={`w-full min-w-0 rounded-2xl px-2.5 sm:px-3.5 py-2.5 text-[16px] leading-snug font-sans font-semibold focus:outline-none ${theme.input}`}
+            className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-sans font-semibold focus:outline-none ${theme.input}`}
             required
           />
         </div>
@@ -588,7 +588,7 @@ export function TransactionModal({
             </button>
           )}
         </div>
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-2 pt-0.5">
+        <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-2 pt-0.5">
           {visibleSourceWallets.map((w, index) => (
             <SelectionChip
               key={w.id}
@@ -642,7 +642,7 @@ export function TransactionModal({
             <label className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
               To Account
             </label>
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-2 pt-0.5">
+            <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-2 pt-0.5">
               {wallets
                 .filter((w) => w.id !== walletId)
                 .map((w) => {
@@ -697,7 +697,7 @@ export function TransactionModal({
                   setReceiveTouched(true);
                   setReceiveInput(e.target.value);
                 }}
-                className={`w-full min-w-0 rounded-2xl px-3.5 py-2 text-[16px] leading-snug font-display font-bold tabular-nums focus:outline-none ${theme.input}`}
+                className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2 text-[16px] leading-snug font-display font-bold tabular-nums focus:outline-none ${theme.input}`}
                 required
               />
             </div>
@@ -708,7 +708,7 @@ export function TransactionModal({
           <label className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
             Category
           </label>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-2 pt-0.5">
+          <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-2 pt-0.5">
             <SelectionChip
               theme={theme}
               active={!selectedCategory}
@@ -889,7 +889,7 @@ export function TransactionModal({
                       </button>
                     </div>
 
-                    <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1.5 pt-0.5">
+                    <div className="w-full max-w-full min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar px-0.5 pb-1.5 pt-0.5">
                       {settleWalletChoices.map((w, index) => (
                         <SelectionChip
                           key={w.id}
@@ -922,7 +922,7 @@ export function TransactionModal({
                             handleConfirmSettle(false);
                           }
                         }}
-                        className={`w-full min-w-0 rounded-2xl px-3 py-2 text-[16px] leading-snug font-display font-bold tabular-nums focus:outline-none ${theme.input}`}
+                        className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2 text-[16px] leading-snug font-display font-bold tabular-nums focus:outline-none ${theme.input}`}
                       />
                       <input
                         type="date"
@@ -936,7 +936,7 @@ export function TransactionModal({
                             handleConfirmSettle(false);
                           }
                         }}
-                        className={`w-full min-w-0 rounded-2xl px-3 py-2 text-[16px] leading-snug font-sans font-semibold focus:outline-none ${theme.input}`}
+                        className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2 text-[16px] leading-snug font-sans font-semibold focus:outline-none ${theme.input}`}
                       />
                     </div>
 
@@ -993,7 +993,7 @@ export function TransactionModal({
           placeholder="Optional note"
           value={noteInput}
           onChange={(e) => setNoteInput(e.target.value)}
-          className={`w-full rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold focus:outline-none ${theme.input}`}
+          className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2.5 text-[16px] leading-snug font-semibold focus:outline-none ${theme.input}`}
         />
       </div>
 

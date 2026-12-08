@@ -775,7 +775,7 @@ export function InsightsTab({
                   type="date"
                   value={field.value}
                   onChange={(e) => field.onChange(e.target.value)}
-                  className={`w-full min-w-0 rounded-2xl px-2.5 sm:px-3 py-2 text-[16px] leading-snug font-sans font-bold focus:outline-none ${theme.input}`}
+                  className={`w-full min-w-0 h-11 rounded-2xl px-3.5 py-2 text-[16px] leading-snug font-sans font-bold focus:outline-none ${theme.input}`}
                 />
               </div>
             ))}

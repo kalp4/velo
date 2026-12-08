@@ -510,7 +510,7 @@ export function BottomSheet({
         onClick={(e) => e.stopPropagation()}
         onSubmit={onSubmit}
         aria-busy={busy}
-        className={`w-full max-w-md md:max-w-lg lg:max-w-xl max-h-[88dvh] overflow-y-auto custom-scroll rounded-[28px] p-5 pt-2.5 md:pt-5 pb-[max(env(safe-area-inset-bottom,0px),20px)] md:pb-5 space-y-3.5 ${theme.sheetBg}`}
+        className={`w-full max-w-md md:max-w-lg lg:max-w-xl max-h-[88dvh] overflow-y-auto overflow-x-hidden custom-scroll rounded-[28px] p-5 pt-2.5 md:pt-5 pb-[max(env(safe-area-inset-bottom,0px),20px)] md:pb-5 space-y-3.5 ${theme.sheetBg}`}
         style={{
           transform,
           transition: isDragging ? 'none' : 'transform 250ms cubic-bezier(0.32, 0.72, 0, 1)'
@@ -539,7 +539,7 @@ export function BottomSheet({
           <div className={`w-12 h-1.5 rounded-full ${theme.sheetHandle}`} />
         </div>
 
-        <fieldset disabled={busy || closing} className="min-w-0 space-y-3.5">
+        <fieldset disabled={busy || closing} className="w-full max-w-full min-w-0 m-0 p-0 border-0 space-y-3.5">
           <div className={`flex items-center justify-between gap-2 pb-2.5 border-b border-dashed ${theme.divider}`}>
             <div className="flex items-center gap-2.5 min-w-0">
               {headerIcon && (
@@ -976,9 +976,9 @@ export function CurrencyPicker({
   }, [activeCode, quickCodes]);
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 w-full max-w-full min-w-0">
       {!isExpanded ? (
-        <div className="flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar -mx-0.5 px-0.5 pt-0.5 pb-1.5">
+        <div className="w-full max-w-full min-w-0 flex items-center gap-1.5 overflow-x-auto touch-pan-x no-scrollbar px-0.5 pt-0.5 pb-1.5">
           {quickList.map((item) => (
             <SelectionChip
               key={item.code}
