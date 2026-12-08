@@ -494,8 +494,8 @@ export function AccountsTab({
                   >
                     <div
                       aria-hidden="true"
-                      className="absolute inset-x-0 top-0 h-1 opacity-90"
-                      style={{ backgroundColor: isFiltered ? filteredInk : accent }}
+                      className="absolute inset-x-0 top-0 h-1.5"
+                      style={{ backgroundColor: isFiltered ? theme.inkHex : accent }}
                     />
                     <div className="flex items-center justify-between gap-2.5 pr-8 relative z-10 w-full">
                       <div className="flex items-center gap-2 min-w-0">
@@ -548,7 +548,7 @@ export function AccountsTab({
                     aria-label={`Edit ${account.name} account`}
                     title={`Edit ${account.name}`}
                     onClick={() => onOpenEditAccount(account)}
-                    className={`absolute top-4 right-3.5 z-20 w-7 h-7 rounded-full border flex items-center justify-center shrink-0 transition-colors tactile-press ${theme.divider} ${
+                    className={`absolute top-4 right-3.5 z-20 w-7 h-7 rounded-full border flex items-center justify-center shrink-0 transition-colors tactile-press ${theme.badgeBorder} ${
                       isFiltered ? theme.accountEditBtnActive : theme.accountEditBtnIdle
                     }`}
                   >
@@ -567,7 +567,7 @@ export function AccountsTab({
             <button
               type="button"
               onClick={onOpenNewAccount}
-              className={`min-w-[118px] md:min-w-0 p-3 lg:py-3.5 rounded-[20px] border border-dashed flex flex-col items-center justify-center gap-1 shrink-0 tactile-press ${theme.dashBorder} ${theme.textSecondary}`}
+              className={`min-w-[118px] md:min-w-0 p-3 lg:py-3.5 rounded-[20px] border-2 border-dashed flex flex-col items-center justify-center gap-1 shrink-0 tactile-press ${theme.dashBorder} ${theme.textSecondary}`}
             >
               <span className="text-xl font-display font-bold">+</span>
               <span className="text-[11px] font-display font-bold">New Account</span>
@@ -804,30 +804,30 @@ export function AccountsTab({
                           </span>
                           {tx.pendingSync && (
                             <span
-                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-semibold shrink-0 ${theme.transferSoft} ${theme.transferSoftBorder}`}
+                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.transferBadge} ${theme.badgeBorder}`}
                             >
                               Queued
                             </span>
                           )}
                           {tx.source === 'shortcut' && (
                             <span
-                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-semibold shrink-0 ${theme.infoSoft} ${theme.infoSoftBorder}`}
+                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
                             >
                               ⚡ Shortcut
                             </span>
                           )}
                           {isSettlement && (
                             <span
-                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-semibold shrink-0 ${theme.infoSoft} ${theme.infoSoftBorder}`}
+                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.infoSoft} ${theme.infoSoftBorder}`}
                             >
                               🤝 Payback
                             </span>
                           )}
                           {splitInfo && (
                             <span
-                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-semibold shrink-0 tabular-nums ${
+                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold shrink-0 tabular-nums ${
                                 splitInfo.pendingOwed > 0
-                                  ? `${theme.transferSoft} ${theme.transferSoftBorder}`
+                                  ? `${theme.transferBadge} ${theme.badgeBorder}`
                                   : `${theme.incomeSoft} ${theme.incomeSoftBorder}`
                               }`}
                             >

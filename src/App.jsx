@@ -3129,12 +3129,12 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                 onClick={() => selectTab(tab.id)}
                 className={`w-full px-3.5 py-2.5 rounded-2xl text-sm font-display flex items-center gap-3 transition-all tactile-press ${
                   active
-                    ? theme.sidebarTabActive || theme.pillActive
+                    ? theme.pillActive
                     : `${theme.textSecondary} border border-transparent ${theme.sidebarTabHover}`
                 }`}
               >
-                <NavIcon id={tab.id} active={active} isDark={isDark} />
-                <span className={active ? 'font-bold' : 'font-medium'}>{tab.label}</span>
+                <NavIcon id={tab.id} active={active} isDark={isDark} lensColor={active ? theme.lensBgHex : ''} />
+                <span className={active ? 'font-extrabold' : 'font-semibold'}>{tab.label}</span>
               </button>
             );
           })}

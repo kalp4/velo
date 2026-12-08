@@ -15,89 +15,89 @@
   }
 
   :root {
-    --v-canvas: #0A0D12;
-    --v-canvas-rgb: 10, 13, 18;
-    --v-surface: #121721;
-    --v-surface-rgb: 18, 23, 33;
-    --v-elevated: #1A2230;
-    --v-well: #0D1118;
-    --v-accent: #5B9DFF;
-    --v-accent-rgb: 91, 157, 255;
-    --v-text-primary: #F8FAFC;
-    --v-text-primary-rgb: 248, 250, 252;
-    --v-text-secondary: #CBD5E1;
-    --v-text-muted: #94A3B8;
-    --v-text-accent: #7DB3FF;
-    --v-outline: #040609;
-    --v-outline-rgb: 4, 6, 9;
-    --v-border: #1E293B;
-    --v-border-strong: #334155;
-    --v-active-surface: #5B9DFF;
-    --v-active-ink: #080C12;
-    --v-focus: #5B9DFF;
-    --v-dock-bg: #141B26;
-    --v-dock-bg-rgb: 20, 27, 38;
-    --v-lens-bg: #5B9DFF;
-    --v-lens-ink: #080C12;
-    --v-income: #10B981;
-    --v-income-rgb: 16, 185, 129;
-    --v-income-text: #34D399;
-    --v-on-income: #040609;
-    --v-expense: #F43F5E;
-    --v-expense-rgb: 244, 63, 94;
-    --v-expense-text: #FB7185;
-    --v-on-expense: #FFFFFF;
-    --v-transfer: #F59E0B;
-    --v-transfer-rgb: 245, 158, 11;
-    --v-transfer-text: #FBBF24;
-    --v-on-transfer: #040609;
-    --v-info: #38BDF8;
-    --v-info-rgb: 56, 189, 248;
-    --v-info-text: #7DD3FC;
-    --v-on-info: #040609;
-    --v-on-accent: #080C12;
-    --v-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0) 50%);
-    --v-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 4px 16px -4px rgba(0, 0, 0, 0.42);
-    --v-elevated-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 8px 24px -6px rgba(0, 0, 0, 0.5);
-    --v-elevated-shadow-active: 0 2px 8px rgba(0, 0, 0, 0.45);
-    --v-hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 16px 38px -12px rgba(0, 0, 0, 0.62);
-    --v-pill-idle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 4px rgba(0, 0, 0, 0.28);
-    --v-pill-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 18px -4px rgba(91, 157, 255, 0.34), 0 2px 6px rgba(0, 0, 0, 0.32);
-    --v-pill-active-shadow-pressed: 0 2px 8px rgba(91, 157, 255, 0.24);
-    --v-numpad-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 2px 6px rgba(0, 0, 0, 0.36);
-    --v-primary-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 8px 22px -6px rgba(91, 157, 255, 0.42), 0 2px 8px rgba(0, 0, 0, 0.36);
-    --v-primary-btn-shadow-active: 0 2px 10px -2px rgba(91, 157, 255, 0.34);
-    --v-dock-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 16px 40px -8px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35);
-    --v-lens-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 4px 14px -3px rgba(91, 157, 255, 0.38);
-    --v-sheet-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 64px -12px rgba(0, 0, 0, 0.72), 0 4px 16px rgba(0, 0, 0, 0.35);
-    --v-app-frame-shadow: 0 20px 64px rgba(0, 0, 0, 0.6);
-    --v-input-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.32);
-    --v-seg-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.36);
-    --v-auth-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 64px rgba(0, 0, 0, 0.6);
-    --v-list-hover: #1A2230;
-    --v-numpad-special-text: #7DB3FF;
-    --v-numpad-special-bg: #1A2230;
-    --v-numpad-special-hover: #242E40;
-    --v-numpad-border: #263144;
-    --v-card-border: #1E293B;
-    --v-elevated-border: #334155;
-    --v-input-border: #334155;
-    --v-subtle-border: #1E293B;
-    --v-dash-border: #334155;
-    --v-divider: #1E293B;
-    --v-cta-idle-bg: #121721;
-    --v-cta-idle-border: #334155;
-    --v-halo-accent-alpha: 0.11;
-    --v-halo-info-alpha: 0.06;
-    --v-handle-color: rgba(148, 163, 184, 0.45);
-    --v-nav-lens-border: rgba(255, 255, 255, 0.14);
-    --v-badge-on-outline: #5B9DFF;
-    --v-edit-idle-bg: #1A2230;
-    --v-edit-idle-hover: #7DB3FF;
+    --v-canvas: #090A0E;
+    --v-canvas-rgb: 9, 10, 14;
+    --v-surface: #141720;
+    --v-surface-rgb: 20, 23, 32;
+    --v-elevated: #1E2331;
+    --v-well: #0E1018;
+    --v-accent: #C8FF2E;
+    --v-accent-rgb: 200, 255, 46;
+    --v-text-primary: #FFFFFF;
+    --v-text-primary-rgb: 255, 255, 255;
+    --v-text-secondary: #D8DEE9;
+    --v-text-muted: #99A5BE;
+    --v-text-accent: #C8FF2E;
+    --v-outline: #000000;
+    --v-outline-rgb: 0, 0, 0;
+    --v-border: #2B3245;
+    --v-border-strong: #434E6B;
+    --v-active-surface: #C8FF2E;
+    --v-active-ink: #090A0E;
+    --v-focus: #C8FF2E;
+    --v-dock-bg: #171B26;
+    --v-dock-bg-rgb: 23, 27, 38;
+    --v-lens-bg: #C8FF2E;
+    --v-lens-ink: #090A0E;
+    --v-income: #00E676;
+    --v-income-rgb: 0, 230, 118;
+    --v-income-text: #00E676;
+    --v-on-income: #000000;
+    --v-expense: #FF4D6D;
+    --v-expense-rgb: 255, 77, 109;
+    --v-expense-text: #FF6B85;
+    --v-on-expense: #000000;
+    --v-transfer: #FFB800;
+    --v-transfer-rgb: 255, 184, 0;
+    --v-transfer-text: #FFD043;
+    --v-on-transfer: #000000;
+    --v-info: #2CE6CE;
+    --v-info-rgb: 44, 230, 206;
+    --v-info-text: #52F0DC;
+    --v-on-info: #000000;
+    --v-on-accent: #090A0E;
+    --v-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 48%);
+    --v-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 #000000, 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+    --v-elevated-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 #000000, 0 10px 26px -6px rgba(0, 0, 0, 0.55);
+    --v-elevated-shadow-active: 0 1px 0 #000000;
+    --v-hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 5px 0 #000000, 0 18px 40px -12px rgba(0, 0, 0, 0.65);
+    --v-pill-idle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 #000000;
+    --v-pill-active-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 3px 0 #000000, 0 8px 20px -6px rgba(200, 255, 46, 0.42);
+    --v-pill-active-shadow-pressed: 0 1px 0 #000000;
+    --v-numpad-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 #000000;
+    --v-primary-btn-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 4px 0 #000000, 0 10px 26px -6px rgba(200, 255, 46, 0.46);
+    --v-primary-btn-shadow-active: 0 2px 0 #000000;
+    --v-dock-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.11), 0 4px 0 #000000, 0 16px 38px rgba(0, 0, 0, 0.68);
+    --v-lens-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 2px 0 #000000, 0 4px 14px -4px rgba(200, 255, 46, 0.42);
+    --v-sheet-shadow: 0 8px 0 #000000, 0 24px 64px -12px rgba(0, 0, 0, 0.72);
+    --v-app-frame-shadow: 0 20px 64px rgba(0, 0, 0, 0.65);
+    --v-input-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.35);
+    --v-seg-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.4);
+    --v-auth-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 20px 56px rgba(0, 0, 0, 0.62), 0 6px 0 #000000;
+    --v-list-hover: #1E2331;
+    --v-numpad-special-text: #C8FF2E;
+    --v-numpad-special-bg: #1E2331;
+    --v-numpad-special-hover: #272E3F;
+    --v-numpad-border: #000000;
+    --v-card-border: #2B3245;
+    --v-elevated-border: #434E6B;
+    --v-input-border: #434E6B;
+    --v-subtle-border: #2B3245;
+    --v-dash-border: #434E6B;
+    --v-divider: #2B3245;
+    --v-cta-idle-bg: #141720;
+    --v-cta-idle-border: #434E6B;
+    --v-halo-accent-alpha: 0.20;
+    --v-halo-info-alpha: 0.10;
+    --v-handle-color: rgba(153, 165, 190, 0.45);
+    --v-nav-lens-border: #000000;
+    --v-badge-on-outline: #C8FF2E;
+    --v-edit-idle-bg: #1E2331;
+    --v-edit-idle-hover: #C8FF2E;
     --v-dock-bottom: max(10px, env(safe-area-inset-bottom, 0px));
-    --v-lens-top-offset: 2px;
+    --v-lens-top-offset: 1px;
     --v-lens-bottom-offset: 2px;
-    --v-dock-content-pb: 0px;
+    --v-dock-content-pb: 2px;
   }
 
   @media (display-mode: standalone) {
@@ -121,7 +121,7 @@
     overflow: hidden;
     overscroll-behavior: none;
     overscroll-behavior-x: none;
-    background-color: var(--v-canvas, #0A0D12);
+    background-color: var(--v-canvas, #090A0E);
   }
 
   @media (display-mode: standalone) {
@@ -178,7 +178,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--v-focus, #5B9DFF);
+    outline: 2px solid var(--v-focus, #C8FF2E);
     outline-offset: 2px;
   }
 }
@@ -293,13 +293,13 @@
 
   .v-sheet-bg {
     background-color: var(--v-surface);
-    border: 1px solid var(--v-elevated-border);
+    border: 2px solid var(--v-elevated-border);
     color: var(--v-text-primary);
     box-shadow: var(--v-sheet-shadow);
   }
 
   html[data-theme='light'] .v-sheet-bg {
-    border-color: var(--v-card-border);
+    border-color: var(--v-outline);
   }
 
   .v-sheet-handle {
@@ -309,45 +309,45 @@
   .v-hero-card {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 1px solid var(--v-elevated-border);
+    border: 2px solid var(--v-elevated-border);
     box-shadow: var(--v-hero-shadow);
   }
 
   html[data-theme='light'] .v-hero-card {
-    border-color: var(--v-card-border);
+    border-color: var(--v-outline);
   }
 
   .v-hero-card-expense {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 1px solid rgba(var(--v-expense-rgb), 0.38);
-    box-shadow: inset 0 1px 0 rgba(var(--v-expense-rgb), 0.14), 0 14px 36px -14px rgba(var(--v-expense-rgb), 0.22), var(--v-hero-shadow);
+    border: 2px solid rgba(var(--v-expense-rgb), 0.78);
+    box-shadow: inset 0 1px 0 rgba(var(--v-expense-rgb), 0.2), 0 5px 0 var(--v-outline), 0 16px 36px -14px rgba(var(--v-expense-rgb), 0.25);
   }
 
   .v-hero-card-income {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 1px solid rgba(var(--v-income-rgb), 0.38);
-    box-shadow: inset 0 1px 0 rgba(var(--v-income-rgb), 0.14), 0 14px 36px -14px rgba(var(--v-income-rgb), 0.2), var(--v-hero-shadow);
+    border: 2px solid rgba(var(--v-income-rgb), 0.78);
+    box-shadow: inset 0 1px 0 rgba(var(--v-income-rgb), 0.2), 0 5px 0 var(--v-outline), 0 16px 36px -14px rgba(var(--v-income-rgb), 0.24);
   }
 
   .v-hero-card-transfer {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 1px solid rgba(var(--v-transfer-rgb), 0.4);
-    box-shadow: inset 0 1px 0 rgba(var(--v-transfer-rgb), 0.14), 0 14px 36px -14px rgba(var(--v-transfer-rgb), 0.18), var(--v-hero-shadow);
+    border: 2px solid rgba(var(--v-transfer-rgb), 0.78);
+    box-shadow: inset 0 1px 0 rgba(var(--v-transfer-rgb), 0.2), 0 5px 0 var(--v-outline), 0 16px 36px -14px rgba(var(--v-transfer-rgb), 0.22);
   }
 
   .v-hero-card-warning {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 1px solid rgba(var(--v-expense-rgb), 0.68);
-    box-shadow: inset 0 1px 0 rgba(var(--v-expense-rgb), 0.22), 0 14px 38px -12px rgba(var(--v-expense-rgb), 0.32), var(--v-hero-shadow);
+    border: 2px solid rgba(var(--v-expense-rgb), 0.96);
+    box-shadow: inset 0 1px 0 rgba(var(--v-expense-rgb), 0.28), 0 5px 0 var(--v-outline), 0 16px 38px -12px rgba(var(--v-expense-rgb), 0.34);
   }
 
   .v-account-card-hero {
-    border: 1px solid rgba(var(--v-text-primary-rgb), 0.24);
-    box-shadow: var(--v-elevated-shadow);
+    border: 2px solid var(--v-outline);
+    box-shadow: 0 4px 0 var(--v-outline), var(--v-elevated-shadow);
   }
 
   .v-card {
@@ -439,7 +439,7 @@
 
   .v-pill-active {
     background-color: var(--v-active-surface);
-    border: 1px solid var(--v-nav-lens-border);
+    border: 2px solid var(--v-outline);
     color: var(--v-active-ink);
     font-weight: 700;
     box-shadow: var(--v-pill-active-shadow);
@@ -450,24 +450,19 @@
   }
 
   .v-pill-selected-border {
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px -3px rgba(0, 0, 0, 0.35);
-  }
-
-  html[data-theme='light'] .v-pill-selected-border {
-    border-color: rgba(var(--v-outline-rgb), 0.16);
-    box-shadow: 0 3px 10px -2px rgba(var(--v-outline-rgb), 0.18);
+    border: 2px solid var(--v-outline);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 3px 0 var(--v-outline);
   }
 
   .v-pill-selected-border:active {
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+    box-shadow: 0 1px 0 var(--v-outline);
   }
 
   .v-chip-soft {
     background-color: var(--v-elevated);
     border: 1px solid var(--v-elevated-border);
     color: var(--v-text-primary);
-    box-shadow: var(--v-pill-idle-shadow);
+    box-shadow: 0 2px 0 var(--v-outline);
   }
 
   html[data-theme='light'] .v-chip-soft {
@@ -490,30 +485,28 @@
 
   .v-numpad-key {
     background-color: var(--v-surface);
-    border: 1px solid var(--v-numpad-border);
+    border: 1.5px solid var(--v-numpad-border);
     color: var(--v-text-primary);
     box-shadow: var(--v-numpad-shadow);
   }
 
   .v-numpad-key:hover {
     background-color: var(--v-list-hover);
-    border-color: var(--v-elevated-border);
   }
 
   .v-numpad-key:active {
-    background-color: var(--v-elevated);
-    box-shadow: none;
+    box-shadow: 0 1px 0 var(--v-outline);
   }
 
   .v-numpad-key-special {
     background-color: var(--v-numpad-special-bg);
-    border: 1px solid var(--v-numpad-border);
+    border: 1.5px solid var(--v-numpad-border);
     color: var(--v-numpad-special-text);
-    box-shadow: var(--v-numpad-shadow);
+    box-shadow: inset 0 1px 0 rgba(var(--v-accent-rgb), 0.16), 0 3px 0 var(--v-outline);
   }
 
   html[data-theme='light'] .v-numpad-key-special {
-    box-shadow: var(--v-numpad-shadow);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.75), 0 3px 0 var(--v-outline);
   }
 
   .v-numpad-key-special:hover {
@@ -521,40 +514,40 @@
   }
 
   .v-numpad-key-special:active {
-    box-shadow: none;
+    box-shadow: 0 1px 0 var(--v-outline);
   }
 
   .v-numpad-key-delete {
     background-color: var(--v-numpad-special-bg);
-    border: 1px solid var(--v-numpad-border);
+    border: 1.5px solid var(--v-numpad-border);
     color: var(--v-text-secondary);
-    box-shadow: var(--v-numpad-shadow);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 var(--v-outline);
   }
 
   html[data-theme='light'] .v-numpad-key-delete {
-    box-shadow: var(--v-numpad-shadow);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.75), 0 3px 0 var(--v-outline);
   }
 
   .v-numpad-key-delete:hover,
   .v-numpad-key-delete:active {
-    background-color: rgba(var(--v-expense-rgb), 0.14);
+    background-color: rgba(var(--v-expense-rgb), 0.2);
     color: var(--v-expense-text);
-    border-color: rgba(var(--v-expense-rgb), 0.4);
+    border-color: var(--v-expense);
   }
 
   .v-numpad-key-delete:active {
-    box-shadow: none;
+    box-shadow: 0 1px 0 var(--v-outline);
   }
 
   .v-cta-idle {
     background-color: var(--v-cta-idle-bg);
     color: var(--v-text-muted);
-    border: 1px solid var(--v-cta-idle-border);
-    box-shadow: var(--v-card-shadow);
+    border: 2px solid var(--v-cta-idle-border);
+    box-shadow: var(--v-elevated-shadow);
   }
 
   .v-cta-idle:active {
-    box-shadow: none;
+    box-shadow: var(--v-elevated-shadow-active);
   }
 
   .v-segmented-bg {
@@ -565,28 +558,23 @@
 
   .v-segmented-thumb {
     background-color: var(--v-active-surface);
-    border: 1px solid var(--v-nav-lens-border);
-    box-shadow: var(--v-lens-shadow);
+    border: 1.5px solid var(--v-outline);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35), 0 2px 0 rgba(var(--v-outline-rgb), 0.45);
   }
 
   .v-segmented-text-active {
     color: var(--v-active-ink);
-    font-weight: 700;
+    font-weight: 800;
   }
 
   .v-outline-border,
   .v-badge-border {
-    border-color: var(--v-elevated-border);
+    border-color: var(--v-outline);
   }
 
   .v-icon-badge {
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 6px rgba(0, 0, 0, 0.18);
-  }
-
-  html[data-theme='light'] .v-icon-badge {
-    border-color: rgba(var(--v-outline-rgb), 0.12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 1px 3px rgba(var(--v-outline-rgb), 0.1);
+    border: 1px solid var(--v-numpad-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 0 rgba(var(--v-outline-rgb), 0.35);
   }
 
   .v-track-bg {
@@ -599,27 +587,27 @@
   }
 
   .v-toast-bg {
-    background-color: var(--v-elevated);
-    color: var(--v-text-primary);
-    border: 1px solid var(--v-elevated-border);
-    box-shadow: var(--v-sheet-shadow);
+    background-color: var(--v-active-surface);
+    color: var(--v-active-ink);
+    border: 2px solid var(--v-outline);
+    box-shadow: 0 4px 0 rgba(var(--v-outline-rgb), 0.55), 0 12px 28px rgba(0, 0, 0, 0.45);
   }
 
   .v-toast-undo-btn {
-    background-color: var(--v-active-surface);
-    color: var(--v-active-ink);
-    border: 1px solid transparent;
+    background-color: var(--v-active-ink);
+    color: var(--v-active-surface);
+    border: 1px solid var(--v-outline);
   }
 
   .v-danger-btn {
     background-color: var(--v-expense);
     color: var(--v-on-expense);
-    border: 1px solid rgba(var(--v-expense-rgb), 0.5);
-    box-shadow: 0 6px 18px -4px rgba(var(--v-expense-rgb), 0.36);
+    border: 2px solid var(--v-outline);
+    box-shadow: 0 3px 0 var(--v-outline), 0 8px 20px -6px rgba(var(--v-expense-rgb), 0.38);
   }
 
   .v-danger-btn:active {
-    box-shadow: 0 2px 8px rgba(var(--v-expense-rgb), 0.26);
+    box-shadow: 0 1px 0 var(--v-outline);
   }
 
   .v-danger-soft-btn {
@@ -746,20 +734,16 @@
   }
 
   .v-nav-dock {
-    background-color: rgba(var(--v-dock-bg-rgb), 0.84);
-    backdrop-filter: blur(20px) saturate(160%);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    border: 1px solid var(--v-elevated-border);
+    background-color: rgba(var(--v-dock-bg-rgb), 0.9);
+    backdrop-filter: blur(20px) saturate(165%);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    border: 2px solid var(--v-outline);
     box-shadow: var(--v-dock-shadow);
-  }
-
-  html[data-theme='light'] .v-nav-dock {
-    border-color: var(--v-card-border);
   }
 
   .v-nav-lens {
     background-color: var(--v-lens-bg);
-    border: 1px solid var(--v-nav-lens-border);
+    border: 2px solid var(--v-nav-lens-border);
     box-shadow: var(--v-lens-shadow);
   }
 
@@ -774,7 +758,7 @@
   .v-primary-btn-expense {
     background-color: var(--v-active-surface);
     color: var(--v-active-ink);
-    border: 1px solid var(--v-nav-lens-border);
+    border: 2px solid var(--v-outline);
     box-shadow: var(--v-primary-btn-shadow);
   }
 
@@ -785,23 +769,23 @@
   .v-primary-btn-income {
     background-color: var(--v-income);
     color: var(--v-on-income);
-    border: 1px solid rgba(var(--v-income-rgb), 0.45);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 22px -6px rgba(var(--v-income-rgb), 0.36);
+    border: 2px solid var(--v-outline);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 4px 0 var(--v-outline), 0 10px 24px -6px rgba(var(--v-income-rgb), 0.38);
   }
 
   .v-primary-btn-income:active {
-    box-shadow: 0 2px 8px rgba(var(--v-income-rgb), 0.28);
+    box-shadow: 0 2px 0 var(--v-outline);
   }
 
   .v-primary-btn-transfer {
     background-color: var(--v-transfer);
     color: var(--v-on-transfer);
-    border: 1px solid rgba(var(--v-transfer-rgb), 0.45);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 22px -6px rgba(var(--v-transfer-rgb), 0.34);
+    border: 2px solid var(--v-outline);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 4px 0 var(--v-outline), 0 10px 24px -6px rgba(var(--v-transfer-rgb), 0.36);
   }
 
   .v-primary-btn-transfer:active {
-    box-shadow: 0 2px 8px rgba(var(--v-transfer-rgb), 0.24);
+    box-shadow: 0 2px 0 var(--v-outline);
   }
 
   .v-divider {
@@ -822,15 +806,10 @@
   }
 
   .v-sidebar-tab-active {
-    background-color: rgba(var(--v-accent-rgb), 0.14);
-    border: 1px solid rgba(var(--v-accent-rgb), 0.28);
-    color: var(--v-text-accent);
-  }
-
-  html[data-theme='light'] .v-sidebar-tab-active {
-    background-color: rgba(var(--v-accent-rgb), 0.10);
-    border-color: rgba(var(--v-accent-rgb), 0.24);
-    color: var(--v-text-accent);
+    background-color: var(--v-active-surface);
+    border: 2px solid var(--v-outline);
+    color: var(--v-active-ink);
+    box-shadow: var(--v-pill-active-shadow);
   }
 
   @media (min-width: 768px) {
@@ -841,23 +820,23 @@
     }
 
     html[data-theme='light'] .v-auth-frame {
-      border-color: var(--v-card-border);
+      border-color: var(--v-outline);
     }
   }
 
   .v-auth-logo-box {
     background-color: var(--v-elevated);
-    box-shadow: var(--v-elevated-shadow);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 0 var(--v-outline);
   }
 
   .v-auth-badge-shadow {
-    box-shadow: var(--v-pill-idle-shadow);
+    box-shadow: 0 2px 0 var(--v-outline);
   }
 
   .v-active-badge-on-card,
   .v-account-edit-active {
-    background-color: rgba(4, 6, 9, 0.72);
-    color: #F8FAFC;
+    background-color: var(--v-outline);
+    color: var(--v-badge-on-outline);
   }
 
   .v-account-edit-idle {
@@ -875,13 +854,13 @@
 
   .v-bar-selected {
     background-color: var(--v-accent);
-    border: 1px solid var(--v-nav-lens-border);
-    box-shadow: var(--v-lens-shadow);
+    border: 1.5px solid var(--v-outline);
+    box-shadow: 0 2px 0 var(--v-outline);
   }
 
   .v-bar-empty-selected {
     background-color: var(--v-accent);
-    border: 1px solid var(--v-nav-lens-border);
+    border: 1px solid var(--v-outline);
   }
 
   .v-bar-empty-idle {
@@ -1002,7 +981,7 @@ html[data-surface-style='flat'] .v-list-row {
 }
 
 .tactile-press:active {
-  transform: scale3d(0.975, 0.975, 1);
+  transform: translate3d(0, 2px, 0) scale(0.985);
 }
 
 /* Tab View Transitions */
