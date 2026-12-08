@@ -1,0 +1,184 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { computeAnalytics } from '../src/analytics.js';
+
+function isoDaysAgo(daysAgo, hour = 12) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  d.setHours(hour, 0, 0, 0);
+  return d.toISOString();
+}
+
+test('computeAnalytics reconstructs exact balanceTrajectory across splits, settlements, and cross-currency transfers', () => {
+  const wallets = [
+    { id: 'w-inr', name: 'Bank', currency: 'INR', balance: 15000 },
+    { id: 'w-usd', name: 'USD', currency: 'USD', balance: 500 }
+  ];
+  const categories = [
+    { id: 'c-food', name: 'Food', type: 'expense', icon: '🍔' },
+    { id: 'c-sal', name: 'Salary', type: 'income', icon: '💰' }
+  ];
+
+  // Current INR balance = 15000.
+  // Transactions inside 30D window:
+  // - 10d ago: +5000 salary (INR)
+  // - 5d ago: -1000 split dinner (my_share=500, gross outflow=1000 from wallet)
+  // - 3d ago: +500 split payback settlement (INR)
+  // - 2d ago: transfer 2000 INR -> USD [recv:24] (-2000 from INR balance)
+  // Net INR delta inside 30D = +5000 - 1000 + 500 - 2000 = +2500 -> Start balance = 12500.
+  const txs = [
+    { id: 't1', type: 'income', wallet_id: 'w-inr', category_id: 'c-sal', amount: 5000, created_at: isoDaysAgo(10) },
+    {
+      id: 't2',
+      type: 'expense',
+      wallet_id: 'w-inr',
+      category_id: 'c-food',
+      amount: 1000,
+      my_share: 500,
+      note: 'Dinner [with:Sam]',
+      created_at: isoDaysAgo(5)
+    },
+    { id: 't3', type: 'income', wallet_id: 'w-inr', amount: 500, split_parent_id: 't2', created_at: isoDaysAgo(3) },
+    {
+      id: 't4',
+      type: 'transfer',
+      wallet_id: 'w-inr',
+      to_wallet_id: 'w-usd',
+      amount: 2000,
+      to_amount: 24,
+      note: 'FX [recv:24]',
+      created_at: isoDaysAgo(2)
+    }
+  ];
+
+  const inrRes = computeAnalytics({
+    transactions: txs,
+    categories,
+    wallets,
+    analyticsRange: '30d',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({
+      category: categories.find((c) => c.id === tx.category_id) || null,
+      cleanNote: tx.note || ''
+    })
+  });
+
+  assert.equal(inrRes.balanceTrajectory.endBalance, 15000);
+  assert.equal(inrRes.balanceTrajectory.startBalance, 12500);
+  assert.equal(inrRes.balanceTrajectory.change, 2500);
+  assert.equal(inrRes.balanceTrajectory.changePct, 20);
+  assert.ok(inrRes.balanceTrajectory.points.length >= 2);
+  assert.equal(inrRes.balanceTrajectory.points[0].balance, 12500);
+  assert.equal(inrRes.balanceTrajectory.points.at(-1).balance, 15000);
+
+  // Inspecting USD currency shows +24 FX credit cleanly isolated from INR.
+  const usdRes = computeAnalytics({
+    transactions: txs,
+    categories,
+    wallets,
+    analyticsRange: '30d',
+    currencyFilter: 'USD',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({ category: null, cleanNote: tx.note || '' })
+  });
+  assert.equal(usdRes.balanceTrajectory.endBalance, 500);
+  assert.equal(usdRes.balanceTrajectory.startBalance, 476);
+  assert.equal(usdRes.balanceTrajectory.change, 24);
+});
+
+test('computeAnalytics detects monthly and weekly recurring expenses while filtering irregular spikes', () => {
+  const wallets = [{ id: 'w1', name: 'Card', currency: 'INR', balance: 20000 }];
+  const categories = [
+    { id: 'c-sub', name: 'Bills', type: 'expense', icon: '⚡' },
+    { id: 'c-food', name: 'Food', type: 'expense', icon: '🍔' }
+  ];
+
+  const txs = [
+    // True Monthly recurring: Spotify ₹119 every ~30 days (most recent 4 days ago)
+    { id: 's1', type: 'expense', wallet_id: 'w1', category_id: 'c-sub', amount: 119, note: 'Spotify', created_at: isoDaysAgo(64) },
+    { id: 's2', type: 'expense', wallet_id: 'w1', category_id: 'c-sub', amount: 119, note: 'Spotify', created_at: isoDaysAgo(34) },
+    { id: 's3', type: 'expense', wallet_id: 'w1', category_id: 'c-sub', amount: 119, note: 'Spotify', created_at: isoDaysAgo(4) },
+    // True Weekly recurring: Coffee ₹200 every 7 days
+    { id: 'w_1', type: 'expense', wallet_id: 'w1', category_id: 'c-food', amount: 200, note: 'Matcha Club', created_at: isoDaysAgo(16) },
+    { id: 'w_2', type: 'expense', wallet_id: 'w1', category_id: 'c-food', amount: 200, note: 'Matcha Club', created_at: isoDaysAgo(9) },
+    { id: 'w_3', type: 'expense', wallet_id: 'w1', category_id: 'c-food', amount: 200, note: 'Matcha Club', created_at: isoDaysAgo(2) },
+    // Noisy irregular expenses with huge amount swings (₹50 vs ₹2500) must NOT be flagged
+    { id: 'n1', type: 'expense', wallet_id: 'w1', category_id: 'c-food', amount: 50, note: 'Cafe', created_at: isoDaysAgo(35) },
+    { id: 'n2', type: 'expense', wallet_id: 'w1', category_id: 'c-food', amount: 2500, note: 'Cafe', created_at: isoDaysAgo(5) }
+  ];
+
+  const res = computeAnalytics({
+    transactions: txs,
+    categories,
+    wallets,
+    analyticsRange: '30d',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({
+      category: categories.find((c) => c.id === tx.category_id) || null,
+      cleanNote: tx.note || ''
+    })
+  });
+
+  assert.equal(res.recurringSummary.count, 2);
+  const spotify = res.recurringSummary.items.find((i) => i.name === 'Spotify');
+  const matcha = res.recurringSummary.items.find((i) => i.name === 'Matcha Club');
+  assert.equal(spotify?.cadence, 'Monthly');
+  assert.equal(spotify?.monthlyEquivalent, 119);
+  assert.equal(matcha?.cadence, 'Weekly');
+  assert.equal(matcha?.monthlyEquivalent, 866);
+  assert.equal(res.recurringSummary.monthlyCommittedTotal, 985);
+});
+
+test('computeAnalytics computes balanced Sankey cash flow, dual In/Out trend bars, and category movers', () => {
+  const wallets = [{ id: 'w1', name: 'Bank', currency: 'INR', balance: 10000 }];
+  const categories = [
+    { id: 'c-sal', name: 'Salary', type: 'income', icon: '💰' },
+    { id: 'c-food', name: 'Food', type: 'expense', icon: '🍔' },
+    { id: 'c-shop', name: 'Shopping', type: 'expense', icon: '🛍️' }
+  ];
+
+  // Current 7D: Income 5000, Food 1200 (up from 400 prev), Shopping 300 (down from 900 prev) -> Net +3500
+  const txs = [
+    { id: 'c1', type: 'income', wallet_id: 'w1', category_id: 'c-sal', amount: 5000, created_at: isoDaysAgo(1) },
+    { id: 'c2', type: 'expense', wallet_id: 'w1', category_id: 'c-food', amount: 1200, created_at: isoDaysAgo(1) },
+    { id: 'c3', type: 'expense', wallet_id: 'w1', category_id: 'c-shop', amount: 300, created_at: isoDaysAgo(2) },
+    { id: 'p1', type: 'expense', wallet_id: 'w1', category_id: 'c-food', amount: 400, created_at: isoDaysAgo(9) },
+    { id: 'p2', type: 'expense', wallet_id: 'w1', category_id: 'c-shop', amount: 900, created_at: isoDaysAgo(10) }
+  ];
+
+  const res = computeAnalytics({
+    transactions: txs,
+    categories,
+    wallets,
+    analyticsRange: 'week',
+    currencyFilter: 'INR',
+    homeCurrency: 'INR',
+    resolveTxCategory: (tx) => ({
+      category: categories.find((c) => c.id === tx.category_id) || null,
+      cleanNote: ''
+    })
+  });
+
+  // Sankey conserves pool: sources sum === targets sum === pool (5000)
+  assert.equal(res.cashFlowSankey.pool, 5000);
+  assert.equal(res.cashFlowSankey.surplus, 3500);
+  const srcSum = res.cashFlowSankey.sources.reduce((s, n) => s + n.amount, 0);
+  const tgtSum = res.cashFlowSankey.targets.reduce((s, n) => s + n.amount, 0);
+  assert.equal(srcSum, 5000);
+  assert.equal(tgtSum, 5000);
+
+  // Dual trend bars match period sums
+  assert.equal(res.dualTrendBars.length, 7);
+  const sumDualIn = res.dualTrendBars.reduce((s, b) => s + b.income, 0);
+  const sumDualOut = res.dualTrendBars.reduce((s, b) => s + b.spend, 0);
+  assert.equal(sumDualIn, 5000);
+  assert.equal(sumDualOut, 1500);
+
+  // Movers rank surges and drops accurately
+  assert.equal(res.categoryMovers.surges[0].id, 'c-food');
+  assert.equal(res.categoryMovers.surges[0].deltaAmount, 800);
+  assert.equal(res.categoryMovers.drops[0].id, 'c-shop');
+  assert.equal(res.categoryMovers.drops[0].deltaAmount, -600);
+});
