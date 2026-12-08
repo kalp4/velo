@@ -62,7 +62,6 @@ import {
   computeSplitShareFromPreset,
   computeSplitSummary,
   createDayGroupFormatter,
-  escapeCsvCell,
   findMatchingCategoryObj,
   formatDayGroupLabel,
   formatDisplayAmount,
@@ -110,6 +109,7 @@ const ThemesTab = lazy(() => import('./components/ThemesTab').then((m) => ({ def
 const AccountModal = lazy(() => import('./components/Modals').then((m) => ({ default: m.AccountModal })));
 const CategoryModal = lazy(() => import('./components/Modals').then((m) => ({ default: m.CategoryModal })));
 const TransactionModal = lazy(() => import('./components/Modals').then((m) => ({ default: m.TransactionModal })));
+const StatementModal = lazy(() => import('./components/StatementModal').then((m) => ({ default: m.StatementModal })));
 
 const FOCUS_REFETCH_COOLDOWN_MS = 60000;
 const SW_UPDATE_COOLDOWN_MS = 15000;
@@ -695,6 +695,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   const [accountDraft, setAccountDraft] = useState(null);
   const [categoryDraft, setCategoryDraft] = useState(null);
   const [editingTransaction, setEditingTransaction] = useState(null);
+  const [statementDraft, setStatementDraft] = useState(null);
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const deleteTimerRef = useRef(null);
   const [copiedField, setCopiedField] = useState('');
@@ -2834,77 +2835,26 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     ]
   );
 
-  const exportCsv = useCallback(() => {
-    const rows = analyticsData.filteredTx;
-    if (rows.length === 0) {
-      playError();
-      showToast('No transactions in the selected period.');
-      return;
-    }
-
-    const headers = [
-      'Date',
-      'Time',
-      'Type',
-      'Category',
-      'Account',
-      'To Account',
-      'Amount',
-      'My Share',
-      'Split With',
-      'Currency',
-      'Receive Amount',
-      'Receive Currency',
-      'Note',
-      'Source'
-    ];
-    const lines = [headers.map(escapeCsvCell).join(',')];
-
-    rows.forEach((tx) => {
-      const d = tx.created_at ? new Date(tx.created_at) : null;
-      const hasValidDate = Boolean(d && !isNaN(d.getTime()));
-      const source = accountById.get(tx.wallet_id);
-      const dest = accountById.get(tx.to_wallet_id);
-      const txCurrency = normalizeCurrencyCode(tx.currency || source?.currency || homeCurrency, homeCurrency);
-      const destCurrency = dest ? normalizeCurrencyCode(dest.currency || txCurrency, txCurrency) : '';
-      const isCross = tx.type === 'transfer' && Boolean(dest) && txCurrency !== destCurrency;
-      const { category, cleanNote, splitWith } = resolveTxCategory(tx);
-      const isSettlement = isSettlementTx(tx);
-      lines.push(
-        [
-          hasValidDate ? formatLocalDate(d) : '',
-          hasValidDate ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '',
-          isSettlement ? 'settlement' : tx.type || 'expense',
-          tx.type === 'transfer' ? 'Transfer' : isSettlement ? 'Payback' : category?.name || 'Uncategorized',
-          source?.name || '',
-          dest?.name || '',
-          Number(tx.amount || 0).toFixed(2),
-          tx.type === 'expense' ? getPersonalExpenseAmount(tx).toFixed(2) : '',
-          splitWith || '',
-          txCurrency,
-          isCross ? getTransferReceiveAmount(tx).toFixed(2) : '',
-          isCross ? destCurrency : '',
-          cleanNote || '',
-          tx.source || 'app'
-        ]
-          .map(escapeCsvCell)
-          .join(',')
-      );
-    });
-
-    const url = URL.createObjectURL(new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8;' }));
-    const monthTag = new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).replace(/\s+/g, '-');
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `Velo-${analyticsRange === 'month' ? monthTag : analyticsRange.toUpperCase()}-Ledger.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-
-    playCopy();
-    showToast(`Exported ${rows.length} entries to CSV`);
-  }, [analyticsData.filteredTx, accountById, resolveTxCategory, homeCurrency, analyticsRange, showToast]);
+  const openStatementModal = useCallback(
+    (opts = {}) => {
+      if (accounts.length === 0) {
+        playError();
+        showToast('Add an account before generating a statement.');
+        return;
+      }
+      playModalOpen();
+      setStatementDraft({
+        initialRange: opts.initialRange || analyticsRange || 'month',
+        initialCustomStart: opts.initialCustomStart ?? customStartDate ?? '',
+        initialCustomEnd: opts.initialCustomEnd ?? customEndDate ?? '',
+        initialAccountIds:
+          Array.isArray(opts.initialAccountIds) && opts.initialAccountIds.length > 0
+            ? opts.initialAccountIds
+            : null
+      });
+    },
+    [accounts.length, analyticsRange, customStartDate, customEndDate, showToast]
+  );
 
   const currencySymbol = getCurrencyMeta(homeCurrency).symbol;
   const activeKeypadCurrency = normalizeCurrencyCode(selectedAccount?.currency || homeCurrency, homeCurrency);
@@ -2953,7 +2903,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   const activeTabIndex = Math.max(0, NAV_TABS.findIndex((t) => t.id === navActiveTab));
   const visualLensIndex = scrubProgress !== null ? scrubProgress : activeTabIndex;
   const tabTransitionClass = tabDirection === 'right' ? 'animate-tab-right' : 'animate-tab-left';
-  const hasOpenModal = Boolean(accountDraft || categoryDraft || editingTransaction);
+  const hasOpenModal = Boolean(accountDraft || categoryDraft || editingTransaction || statementDraft);
 
   const formattedTotalBalance = hasMultiCurrencyBalances
     ? privacyMode
@@ -3367,6 +3317,12 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                   setAccountDraft({ mode: 'create' });
                 }}
                 onOpenEditTransaction={openEditTransactionModal}
+                onOpenStatement={() =>
+                  openStatementModal({
+                    initialAccountIds:
+                      activityAccountFilter !== 'all' ? [activityAccountFilter] : null
+                  })
+                }
               />
             </Suspense>
           )}
@@ -3404,7 +3360,24 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                 accounts={accounts}
                 resolveTxCategory={resolveTxCategory}
                 onOpenEditTransaction={openEditTransactionModal}
-                onExportCsv={exportCsv}
+                onOpenStatement={() => {
+                  const currencyAccts =
+                    analyticsData.availableCurrencies?.length > 1 && analyticsData.activeCurrency
+                      ? accounts
+                          .filter(
+                            (a) =>
+                              normalizeCurrencyCode(a.currency || homeCurrency, homeCurrency) ===
+                              analyticsData.activeCurrency
+                          )
+                          .map((a) => a.id)
+                      : null;
+                  openStatementModal({
+                    initialRange: analyticsRange,
+                    initialCustomStart: customStartDate,
+                    initialCustomEnd: customEndDate,
+                    initialAccountIds: currencyAccts
+                  });
+                }}
               />
             </Suspense>
           )}
@@ -3575,6 +3548,25 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             }}
             onDelete={(id) => confirmOrRunDelete(id, () => deleteTransaction(id))}
             onClose={() => { setPendingDeleteId(null); setEditingTransaction(null); }}
+          />
+        )}
+
+        {statementDraft && (
+          <StatementModal
+            key="statement-modal"
+            theme={theme}
+            accounts={accounts}
+            transactions={transactions}
+            categories={categories}
+            homeCurrency={homeCurrency}
+            resolveTxCategory={resolveTxCategory}
+            ownerEmail={session?.user?.email || ''}
+            initialRange={statementDraft.initialRange}
+            initialCustomStart={statementDraft.initialCustomStart}
+            initialCustomEnd={statementDraft.initialCustomEnd}
+            initialAccountIds={statementDraft.initialAccountIds}
+            showToast={showToast}
+            onClose={() => setStatementDraft(null)}
           />
         )}
       </Suspense>

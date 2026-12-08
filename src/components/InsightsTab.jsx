@@ -147,7 +147,7 @@ export function InsightsTab({
   accounts,
   resolveTxCategory,
   onOpenEditTransaction,
-  onExportCsv
+  onOpenStatement
 }) {
   const [activeSection, setActiveSection] = useState('overview');
   const [trendMode, setTrendMode] = useState('dual');
@@ -493,15 +493,18 @@ export function InsightsTab({
 
             <button
               type="button"
-              onClick={onExportCsv}
-              aria-label="Export filtered period to CSV"
-              title="Export filtered period to CSV"
-              className={`px-3.5 py-1.5 rounded-full text-[11px] font-display font-bold flex items-center gap-1 shrink-0 tactile-press ${theme.pillActive}`}
+              onClick={() => {
+                playQuickChip();
+                onOpenStatement?.();
+              }}
+              aria-label="Download printable statement"
+              title="Download printable statement"
+              className={`px-3.5 py-1.5 rounded-full text-[11px] font-display font-bold flex items-center gap-1.5 shrink-0 tactile-press ${theme.pillActive}`}
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+              <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
               </svg>
-              CSV
+              Statement
             </button>
           </div>
 

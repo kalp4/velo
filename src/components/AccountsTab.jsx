@@ -42,7 +42,8 @@ export function AccountsTab({
   resolveTxCategory,
   onOpenEditAccount,
   onOpenNewAccount,
-  onOpenEditTransaction
+  onOpenEditTransaction,
+  onOpenStatement = null
 }) {
   const accountById = useMemo(() => new Map(accounts.map((item) => [item.id, item])), [accounts]);
   const baseHome = normalizeCurrencyCode(homeCurrency || currencySymbol, 'INR');
@@ -446,22 +447,41 @@ export function AccountsTab({
     <div className={`flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden lg:grid lg:grid-cols-12 lg:gap-5 xl:gap-6 lg:items-stretch ${tabTransitionClass}`}>
       <div className="contents lg:flex lg:flex-col lg:col-span-4 xl:col-span-5 lg:min-h-0 lg:gap-2.5">
         <div className="shrink-0 lg:shrink lg:flex-1 lg:min-h-0 lg:flex lg:flex-col space-y-1.5">
-          <div className="flex items-center justify-between shrink-0">
-            <h3 className={`text-xs font-display font-bold uppercase tracking-wider ${theme.textSecondary}`}>
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <h3 className={`text-xs font-display font-bold uppercase tracking-wider truncate ${theme.textSecondary}`}>
               Accounts ({accounts.length})
             </h3>
-            {activityAccountFilter !== 'all' && (
-              <button
-                type="button"
-                onClick={() => {
-                  playQuickChip();
-                  setActivityAccountFilter('all');
-                }}
-                className={`text-[11px] font-display font-bold tactile-press ${theme.transferText}`}
-              >
-                Show All
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {activityAccountFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playQuickChip();
+                    setActivityAccountFilter('all');
+                  }}
+                  className={`text-[11px] font-display font-bold tactile-press ${theme.transferText}`}
+                >
+                  Show All
+                </button>
+              )}
+              {onOpenStatement && accounts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playQuickChip();
+                    onOpenStatement();
+                  }}
+                  aria-label="Download printable statement"
+                  title="Download printable statement"
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold flex items-center gap-1 border tactile-press ${theme.pillIdle} ${theme.badgeBorder}`}
+                >
+                  <svg className="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                  </svg>
+                  <span>Statement</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="w-full flex gap-2.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 pt-0.5 pb-2.5 md:grid md:grid-cols-2 md:gap-2.5 md:max-h-[260px] md:overflow-y-auto md:custom-scroll md:px-0.5 md:pb-2 lg:flex lg:flex-col lg:flex-1 lg:min-h-0 lg:max-h-none lg:overflow-y-auto lg:overflow-x-hidden lg:pb-6 lg:px-0.5 xl:grid xl:grid-cols-2 xl:auto-rows-max xl:gap-2.5">

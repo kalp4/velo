@@ -15,85 +15,85 @@
   }
 
   :root {
-    --v-canvas: #090A0E;
-    --v-canvas-rgb: 9, 10, 14;
-    --v-surface: #141720;
-    --v-surface-rgb: 20, 23, 32;
-    --v-elevated: #1E2331;
-    --v-well: #0E1018;
-    --v-accent: #C8FF2E;
-    --v-accent-rgb: 200, 255, 46;
-    --v-text-primary: #FFFFFF;
-    --v-text-primary-rgb: 255, 255, 255;
-    --v-text-secondary: #D8DEE9;
-    --v-text-muted: #99A5BE;
-    --v-text-accent: #C8FF2E;
-    --v-outline: #000000;
-    --v-outline-rgb: 0, 0, 0;
-    --v-border: #2B3245;
-    --v-border-strong: #434E6B;
-    --v-active-surface: #C8FF2E;
-    --v-active-ink: #090A0E;
-    --v-focus: #C8FF2E;
-    --v-dock-bg: #171B26;
-    --v-dock-bg-rgb: 23, 27, 38;
-    --v-lens-bg: #C8FF2E;
-    --v-lens-ink: #090A0E;
-    --v-income: #00E676;
-    --v-income-rgb: 0, 230, 118;
-    --v-income-text: #00E676;
-    --v-on-income: #000000;
-    --v-expense: #FF4D6D;
-    --v-expense-rgb: 255, 77, 109;
+    --v-canvas: #191B22;
+    --v-canvas-rgb: 25, 27, 34;
+    --v-surface: #232630;
+    --v-surface-rgb: 35, 38, 48;
+    --v-elevated: #2D313E;
+    --v-well: #14161C;
+    --v-accent: #B9E550;
+    --v-accent-rgb: 185, 229, 80;
+    --v-text-primary: #F5F3EE;
+    --v-text-primary-rgb: 245, 243, 238;
+    --v-text-secondary: #CFD4E0;
+    --v-text-muted: #949CB2;
+    --v-text-accent: #C3EA68;
+    --v-outline: #0E1015;
+    --v-outline-rgb: 14, 16, 21;
+    --v-border: #343848;
+    --v-border-strong: #4A5066;
+    --v-active-surface: #B9E550;
+    --v-active-ink: #15180F;
+    --v-focus: #B9E550;
+    --v-dock-bg: #252834;
+    --v-dock-bg-rgb: 37, 40, 52;
+    --v-lens-bg: #B9E550;
+    --v-lens-ink: #15180F;
+    --v-income: #44CF8E;
+    --v-income-rgb: 68, 207, 142;
+    --v-income-text: #5BE0A0;
+    --v-on-income: #0E1015;
+    --v-expense: #F26B82;
+    --v-expense-rgb: 242, 107, 130;
     --v-expense-text: #FF6B85;
-    --v-on-expense: #000000;
-    --v-transfer: #FFB800;
-    --v-transfer-rgb: 255, 184, 0;
-    --v-transfer-text: #FFD043;
-    --v-on-transfer: #000000;
-    --v-info: #2CE6CE;
-    --v-info-rgb: 44, 230, 206;
-    --v-info-text: #52F0DC;
-    --v-on-info: #000000;
-    --v-on-accent: #090A0E;
-    --v-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 48%);
-    --v-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 #000000, 0 6px 18px -6px rgba(0, 0, 0, 0.45);
-    --v-elevated-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 #000000, 0 10px 26px -6px rgba(0, 0, 0, 0.55);
-    --v-elevated-shadow-active: 0 1px 0 #000000;
-    --v-hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 5px 0 #000000, 0 18px 40px -12px rgba(0, 0, 0, 0.65);
-    --v-pill-idle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 #000000;
-    --v-pill-active-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 3px 0 #000000, 0 8px 20px -6px rgba(200, 255, 46, 0.42);
-    --v-pill-active-shadow-pressed: 0 1px 0 #000000;
-    --v-numpad-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 0 #000000;
-    --v-primary-btn-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 4px 0 #000000, 0 10px 26px -6px rgba(200, 255, 46, 0.46);
-    --v-primary-btn-shadow-active: 0 2px 0 #000000;
-    --v-dock-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.11), 0 4px 0 #000000, 0 16px 38px rgba(0, 0, 0, 0.68);
-    --v-lens-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 2px 0 #000000, 0 4px 14px -4px rgba(200, 255, 46, 0.42);
-    --v-sheet-shadow: 0 8px 0 #000000, 0 24px 64px -12px rgba(0, 0, 0, 0.72);
-    --v-app-frame-shadow: 0 20px 64px rgba(0, 0, 0, 0.65);
-    --v-input-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.35);
-    --v-seg-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.4);
-    --v-auth-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 20px 56px rgba(0, 0, 0, 0.62), 0 6px 0 #000000;
-    --v-list-hover: #1E2331;
-    --v-numpad-special-text: #C8FF2E;
-    --v-numpad-special-bg: #1E2331;
-    --v-numpad-special-hover: #272E3F;
-    --v-numpad-border: #000000;
-    --v-card-border: #2B3245;
-    --v-elevated-border: #434E6B;
-    --v-input-border: #434E6B;
-    --v-subtle-border: #2B3245;
-    --v-dash-border: #434E6B;
-    --v-divider: #2B3245;
-    --v-cta-idle-bg: #141720;
-    --v-cta-idle-border: #434E6B;
-    --v-halo-accent-alpha: 0.20;
-    --v-halo-info-alpha: 0.10;
-    --v-handle-color: rgba(153, 165, 190, 0.45);
-    --v-nav-lens-border: #000000;
-    --v-badge-on-outline: #C8FF2E;
-    --v-edit-idle-bg: #1E2331;
-    --v-edit-idle-hover: #C8FF2E;
+    --v-on-expense: #0E1015;
+    --v-transfer: #F4B942;
+    --v-transfer-rgb: 244, 185, 66;
+    --v-transfer-text: #FACB5B;
+    --v-on-transfer: #0E1015;
+    --v-info: #4AC5DA;
+    --v-info-rgb: 74, 197, 218;
+    --v-info-text: #6AD5E6;
+    --v-on-info: #0E1015;
+    --v-on-accent: #15180F;
+    --v-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0) 48%);
+    --v-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(14, 16, 21, 0.85), 0 6px 16px -6px rgba(0, 0, 0, 0.30);
+    --v-elevated-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 3px 0 rgba(14, 16, 21, 0.85), 0 10px 22px -6px rgba(0, 0, 0, 0.36);
+    --v-elevated-shadow-active: 0 1px 0 rgba(14, 16, 21, 0.85);
+    --v-hero-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 0 rgba(14, 16, 21, 0.88), 0 14px 32px -12px rgba(0, 0, 0, 0.42);
+    --v-pill-idle-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 0 rgba(14, 16, 21, 0.82);
+    --v-pill-active-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38), 0 3px 0 rgba(14, 16, 21, 0.88), 0 6px 14px -6px rgba(185, 229, 80, 0.18);
+    --v-pill-active-shadow-pressed: 0 1px 0 rgba(14, 16, 21, 0.88);
+    --v-numpad-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 3px 0 rgba(14, 16, 21, 0.9);
+    --v-primary-btn-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38), 0 4px 0 rgba(14, 16, 21, 0.9), 0 8px 18px -6px rgba(185, 229, 80, 0.20);
+    --v-primary-btn-shadow-active: 0 2px 0 rgba(14, 16, 21, 0.9);
+    --v-dock-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.09), 0 4px 0 rgba(14, 16, 21, 0.85), 0 14px 32px rgba(0, 0, 0, 0.44);
+    --v-lens-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38), 0 2px 0 rgba(14, 16, 21, 0.85), 0 4px 10px -4px rgba(185, 229, 80, 0.16);
+    --v-sheet-shadow: 0 8px 0 rgba(14, 16, 21, 0.85), 0 24px 56px -12px rgba(0, 0, 0, 0.50);
+    --v-app-frame-shadow: 0 20px 64px rgba(0, 0, 0, 0.45);
+    --v-input-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+    --v-seg-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
+    --v-auth-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 64px rgba(0, 0, 0, 0.48);
+    --v-list-hover: #2D313E;
+    --v-numpad-special-text: #C3EA68;
+    --v-numpad-special-bg: #2D313E;
+    --v-numpad-special-hover: #353948;
+    --v-numpad-border: #0E1015;
+    --v-card-border: #343848;
+    --v-elevated-border: #4A5066;
+    --v-input-border: #4A5066;
+    --v-subtle-border: #343848;
+    --v-dash-border: #4A5066;
+    --v-divider: #343848;
+    --v-cta-idle-bg: #232630;
+    --v-cta-idle-border: #4A5066;
+    --v-halo-accent-alpha: 0.11;
+    --v-halo-info-alpha: 0.05;
+    --v-handle-color: rgba(148, 156, 178, 0.45);
+    --v-nav-lens-border: #0E1015;
+    --v-badge-on-outline: #B9E550;
+    --v-edit-idle-bg: #2D313E;
+    --v-edit-idle-hover: #C3EA68;
     --v-dock-bottom: max(10px, env(safe-area-inset-bottom, 0px));
     --v-lens-top-offset: 1px;
     --v-lens-bottom-offset: 2px;
@@ -121,7 +121,7 @@
     overflow: hidden;
     overscroll-behavior: none;
     overscroll-behavior-x: none;
-    background-color: var(--v-canvas, #090A0E);
+    background-color: var(--v-canvas, #191B22);
   }
 
   @media (display-mode: standalone) {
@@ -178,7 +178,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--v-focus, #C8FF2E);
+    outline: 2px solid var(--v-focus, #B9E550);
     outline-offset: 2px;
   }
 }
@@ -320,29 +320,29 @@
   .v-hero-card-expense {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 2px solid rgba(var(--v-expense-rgb), 0.78);
-    box-shadow: inset 0 1px 0 rgba(var(--v-expense-rgb), 0.2), 0 5px 0 var(--v-outline), 0 16px 36px -14px rgba(var(--v-expense-rgb), 0.25);
+    border: 2px solid rgba(var(--v-expense-rgb), 0.56);
+    box-shadow: inset 0 1px 0 rgba(var(--v-expense-rgb), 0.12), 0 4px 0 var(--v-outline), 0 14px 30px -14px rgba(var(--v-expense-rgb), 0.16);
   }
 
   .v-hero-card-income {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 2px solid rgba(var(--v-income-rgb), 0.78);
-    box-shadow: inset 0 1px 0 rgba(var(--v-income-rgb), 0.2), 0 5px 0 var(--v-outline), 0 16px 36px -14px rgba(var(--v-income-rgb), 0.24);
+    border: 2px solid rgba(var(--v-income-rgb), 0.56);
+    box-shadow: inset 0 1px 0 rgba(var(--v-income-rgb), 0.12), 0 4px 0 var(--v-outline), 0 14px 30px -14px rgba(var(--v-income-rgb), 0.15);
   }
 
   .v-hero-card-transfer {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 2px solid rgba(var(--v-transfer-rgb), 0.78);
-    box-shadow: inset 0 1px 0 rgba(var(--v-transfer-rgb), 0.2), 0 5px 0 var(--v-outline), 0 16px 36px -14px rgba(var(--v-transfer-rgb), 0.22);
+    border: 2px solid rgba(var(--v-transfer-rgb), 0.56);
+    box-shadow: inset 0 1px 0 rgba(var(--v-transfer-rgb), 0.12), 0 4px 0 var(--v-outline), 0 14px 30px -14px rgba(var(--v-transfer-rgb), 0.14);
   }
 
   .v-hero-card-warning {
     background-color: var(--v-surface);
     background-image: var(--v-sheen);
-    border: 2px solid rgba(var(--v-expense-rgb), 0.96);
-    box-shadow: inset 0 1px 0 rgba(var(--v-expense-rgb), 0.28), 0 5px 0 var(--v-outline), 0 16px 38px -12px rgba(var(--v-expense-rgb), 0.34);
+    border: 2px solid rgba(var(--v-expense-rgb), 0.85);
+    box-shadow: inset 0 1px 0 rgba(var(--v-expense-rgb), 0.18), 0 4px 0 var(--v-outline), 0 14px 32px -12px rgba(var(--v-expense-rgb), 0.24);
   }
 
   .v-account-card-hero {
@@ -1046,5 +1046,44 @@ html[data-surface-style='flat'] .v-list-row {
 
   .tactile-press:active {
     transform: none;
+  }
+}
+
+/* Printable Bank-Grade Statement Layout Reset */
+#velo-print-root {
+  display: none;
+}
+
+@media print {
+  :root,
+  html,
+  body {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    color-scheme: light !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  #velo-print-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #111827 !important;
   }
 }
