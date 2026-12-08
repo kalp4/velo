@@ -25,17 +25,14 @@ const RANGE_PRESETS = [
 
 const INSIGHTS_SECTIONS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'cashflow', label: 'Cash Flow' },
-  { id: 'categories', label: 'Categories' },
-  { id: 'habits', label: 'Habits' }
+  { id: 'spending', label: 'Spending' },
+  { id: 'cashflow', label: 'Cash Flow' }
 ];
 
 const TREND_MODE_OPTIONS = [
   { id: 'dual', label: 'In vs Out' },
   { id: 'spend', label: 'Spend' }
 ];
-
-const WEEKDAY_SHORT_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 function computeNormalizedDonutSlices(breakdown, circumference) {
   const count = breakdown.length;
@@ -60,7 +57,6 @@ function computeNormalizedDonutSlices(breakdown, circumference) {
   });
 }
 
-// Smooth cubic spline builder that preserves monotonicity within vertical bounds.
 function buildSmoothSvgPaths(coords, baselineY, minY, maxY) {
   if (!coords || coords.length === 0) return { linePath: '', areaPath: '' };
   if (coords.length === 1) {
@@ -156,11 +152,7 @@ export function InsightsTab({
   const [activeSection, setActiveSection] = useState('overview');
   const [trendMode, setTrendMode] = useState('dual');
   const [selectedBalanceIdx, setSelectedBalanceIdx] = useState(null);
-  const [selectedPaceIdx, setSelectedPaceIdx] = useState(null);
   const [focusedSankeyId, setFocusedSankeyId] = useState(null);
-  const [selectedWeekday, setSelectedWeekday] = useState(null);
-  const [selectedTimeSlotId, setSelectedTimeSlotId] = useState(null);
-  const [selectedHeatmapIdx, setSelectedHeatmapIdx] = useState(null);
   const [showHomeBreakdown, setShowHomeBreakdown] = useState(false);
   const [showConverter, setShowConverter] = useState(false);
 
@@ -299,7 +291,6 @@ export function InsightsTab({
     [splitSummary, activeCurrency, availableCurrencies.length]
   );
 
-  // Dual vs Spend-only trend bars
   const dualBars = analyticsData.dualTrendBars || [];
   const barCount = dualBars.length;
   const activeBarIdx =
@@ -310,7 +301,6 @@ export function InsightsTab({
       ? Math.max(1, analyticsData.maxDualTrendVal || analyticsData.maxTrendSpend || 1)
       : Math.max(1, analyticsData.maxTrendSpend || 1);
 
-  // Balance Trajectory SVG Geometry
   const trajectory = analyticsData.balanceTrajectory || {
     points: [],
     startBalance: analyticsData.totalLiquidBalance || 0,
@@ -351,72 +341,6 @@ export function InsightsTab({
     return { width, height, padX, padTop, padBottom, coords, linePath, areaPath, startRefY };
   }, [balancePts, trajectory.minBalance, trajectory.maxBalance, trajectory.startBalance]);
 
-  // Smooth Cumulative Spending Pace Geometry
-  const pacePoints = analyticsData.paceSeries || [];
-  const activePaceIdx =
-    selectedPaceIdx === null || selectedPaceIdx >= pacePoints.length
-      ? Math.max(0, pacePoints.length - 1)
-      : Math.max(0, selectedPaceIdx);
-  const selectedPacePoint = pacePoints[activePaceIdx] || null;
-  const showBudgetLine =
-    analyticsRange === 'month' && activeCurrency === homeCurrencyMeta.code && analyticsData.totalBudgetLimit > 0;
-
-  const latestPacePoint = pacePoints[pacePoints.length - 1] || null;
-  const paceStatusSummary = useMemo(() => {
-    if (!latestPacePoint) return null;
-    const curVal = latestPacePoint.currentCum || 0;
-    const benchmarkVal =
-      latestPacePoint.prevCum !== null
-        ? latestPacePoint.prevCum
-        : showBudgetLine
-        ? Math.round((analyticsData.totalBudgetLimit * Math.min(100, analyticsData.monthElapsedPct || 100)) / 100)
-        : null;
-    if (benchmarkVal === null || benchmarkVal <= 0) return null;
-    const diff = roundForCurrency(curVal - benchmarkVal, activeCurrency);
-    const tol = Math.max(1, benchmarkVal * 0.03);
-    const state = diff <= -tol ? 'slower' : diff >= tol ? 'faster' : 'on_track';
-    return {
-      diff,
-      absDiff: Math.abs(diff),
-      state,
-      benchmarkLabel: latestPacePoint.prevCum !== null ? 'vs prev' : 'vs pace'
-    };
-  }, [latestPacePoint, showBudgetLine, analyticsData.totalBudgetLimit, analyticsData.monthElapsedPct, activeCurrency]);
-
-  const paceGeometry = useMemo(() => {
-    if (pacePoints.length < 2) return null;
-    const width = 300;
-    const height = 98;
-    const padX = 10;
-    const padY = 12;
-    const maxVal = Math.max(
-      1,
-      ...pacePoints.map((p) => Math.max(p.currentCum || 0, p.prevCum || 0)),
-      showBudgetLine ? analyticsData.totalBudgetLimit : 0
-    );
-    const toX = (i) => padX + (i / Math.max(1, pacePoints.length - 1)) * (width - padX * 2);
-    const toY = (val) => height - padY - (Math.max(0, val) / maxVal) * (height - padY * 2);
-
-    const curCoords = pacePoints.map((p, i) => ({ x: toX(i), y: toY(p.currentCum), point: p }));
-    const { linePath: curLinePath, areaPath: curAreaPath } = buildSmoothSvgPaths(
-      curCoords,
-      height - padY,
-      padY,
-      height - padY
-    );
-
-    const hasPrev = pacePoints.some((p) => p.prevCum !== null);
-    let prevLinePath = null;
-    if (hasPrev) {
-      const prevCoords = pacePoints.map((p, i) => ({ x: toX(i), y: toY(p.prevCum || 0) }));
-      prevLinePath = buildSmoothSvgPaths(prevCoords, height - padY, padY, height - padY).linePath;
-    }
-
-    const budgetY = showBudgetLine ? toY(analyticsData.totalBudgetLimit) : null;
-    return { width, height, padX, padY, curCoords, curLinePath, curAreaPath, prevLinePath, budgetY };
-  }, [pacePoints, showBudgetLine, analyticsData.totalBudgetLimit]);
-
-  // Sankey SVG Layout (HTML labels left & right + responsive smooth Bezier SVG ribbons in center)
   const sankey = analyticsData.cashFlowSankey || { pool: 0, sources: [], targets: [], surplus: 0, deficit: 0 };
   const focusedSankeyNode = useMemo(() => {
     if (!focusedSankeyId) return null;
@@ -455,7 +379,6 @@ export function InsightsTab({
     const leftNodes = layoutStack(sankey.sources);
     const rightNodes = layoutStack(sankey.targets);
 
-    // Center hub spans full usable height proportionally divided by left inflows & right outflows.
     let hubLeftCursor = padY;
     const totalLeftH = leftNodes.reduce((s, n) => s + n.h, 0) || usableH;
     const leftRibbons = leftNodes.map((n) => {
@@ -494,7 +417,6 @@ export function InsightsTab({
     return { width, height, padY, usableH, midX, leftRibbons, rightRibbons };
   }, [sankey]);
 
-  // Categories Donut & Allocation
   const activeCategory =
     analyticsData.categoryBreakdown.find((c) => c.id === selectedDonutCatId) ||
     analyticsData.categoryBreakdown[0] ||
@@ -506,32 +428,6 @@ export function InsightsTab({
     () => computeNormalizedDonutSlices(analyticsData.categoryBreakdown, donutCircumference),
     [analyticsData.categoryBreakdown, donutCircumference]
   );
-
-  // Habits selectors
-  const activeWeekday =
-    analyticsData.dowBreakdown.find((d) => d.dayNum === selectedWeekday) ||
-    analyticsData.peakDow ||
-    analyticsData.dowBreakdown[0] ||
-    null;
-
-  const activeTimeSlot =
-    analyticsData.timeOfDayBreakdown.find((slot) => slot.id === selectedTimeSlotId) ||
-    analyticsData.peakTimeSlot ||
-    analyticsData.timeOfDayBreakdown[0] ||
-    null;
-
-  const heatmapCells = analyticsData.calendarHeatmap || [];
-  const defaultHeatmapIdx = useMemo(() => {
-    for (let i = heatmapCells.length - 1; i >= 0; i--) {
-      if (heatmapCells[i]?.isToday) return i;
-    }
-    return Math.max(0, heatmapCells.length - 1);
-  }, [heatmapCells]);
-  const activeHeatmapIdx =
-    selectedHeatmapIdx !== null && heatmapCells[selectedHeatmapIdx] && !heatmapCells[selectedHeatmapIdx].isFuture
-      ? selectedHeatmapIdx
-      : defaultHeatmapIdx;
-  const activeHeatmapCell = heatmapCells[activeHeatmapIdx] || null;
 
   const totalFlowVolume = analyticsData.totalIncome + analyticsData.totalExpense;
   const incomeFlowWidthPct =
@@ -545,9 +441,6 @@ export function InsightsTab({
         : 100
       : 0;
 
-  const tierEntries = Object.values(analyticsData.ticketBuckets);
-  const tierTotalAmount = tierEntries.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-  const maxTimeSlotAmount = Math.max(...analyticsData.timeOfDayBreakdown.map((s) => s.amount), 1);
   const maxMerchantAmount = Math.max(...(analyticsData.topMerchants || []).map((m) => m.amount), 1);
 
   const hasSplitLedgerActivity =
@@ -574,15 +467,6 @@ export function InsightsTab({
   const scrollPaddingClass = 'pb-[calc(86px+var(--v-dock-bottom,10px))] lg:pb-6';
   const subtleWellClass = theme.well;
 
-  const getHeatmapClass = (cell) => {
-    if (cell.isFuture) return 'opacity-20 border border-dashed border-current/20';
-    if (cell.level === 0) return `${subtleWellClass}`;
-    if (cell.level === 1) return theme.heatmapLevel1;
-    if (cell.level === 2) return theme.heatmapLevel2;
-    if (cell.level === 3) return theme.heatmapLevel3;
-    return theme.heatmapLevel4;
-  };
-
   return (
     <div className={`flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden ${tabTransitionClass}`}>
       {/* Control Strip */}
@@ -599,7 +483,6 @@ export function InsightsTab({
                     if (analyticsRange !== preset.id) playQuickChip();
                     setAnalyticsRange(preset.id);
                     setSelectedBarIdx(null);
-                    setSelectedPaceIdx(null);
                     setSelectedBalanceIdx(null);
                   }}
                 >
@@ -622,7 +505,7 @@ export function InsightsTab({
             </button>
           </div>
 
-          <div className="lg:w-[348px] xl:w-[388px] shrink-0">
+          <div className="lg:w-[310px] xl:w-[340px] shrink-0">
             <SegmentedControl
               theme={theme}
               ariaLabel="Insights sections"
@@ -647,7 +530,6 @@ export function InsightsTab({
                       onSelectCurrency?.(entry.code);
                       setSelectedDonutCatId(null);
                       setSelectedBarIdx(null);
-                      setSelectedPaceIdx(null);
                       setSelectedBalanceIdx(null);
                       setFocusedSankeyId(null);
                     }}
@@ -898,7 +780,7 @@ export function InsightsTab({
         )}
       </div>
 
-      {/* SECTION 1: OVERVIEW (THE 3-SECOND EXECUTIVE PULSE) */}
+      {/* SECTION 1: OVERVIEW */}
       {activeSection === 'overview' && (
         <div key="insights-overview" className={`flex-1 min-h-0 custom-scroll pt-0.5 space-y-3 animate-tab ${scrollPaddingClass}`}>
           {!hasActivity ? (
@@ -910,11 +792,11 @@ export function InsightsTab({
             />
           ) : (
             <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 md:gap-4 md:items-stretch xl:grid-cols-12">
-              {/* Executive Cashflow Hero Card */}
+              {/* Executive Flow Summary Card */}
               <div className={`p-4 rounded-3xl space-y-3 md:flex md:flex-col md:justify-between xl:col-span-5 ${theme.heroCard}`}>
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold uppercase tracking-wider ${subtleWellClass} ${theme.textSecondary}`}>
-                    {analyticsData.windowLabel} · {analyticsData.effectiveDays}d
+                    {analyticsData.windowLabel}
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {analyticsData.currentMonthSafeDaily !== null && (
@@ -936,7 +818,7 @@ export function InsightsTab({
                   </div>
                 </div>
 
-                {/* Primary Total Spent + Daily Burn */}
+                {/* Primary Total Spent + Daily Avg */}
                 <div className="flex items-end justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -961,51 +843,49 @@ export function InsightsTab({
                     </p>
                   </div>
                   <div className={`px-3 py-1.5 rounded-2xl text-right shrink-0 ${subtleWellClass}`}>
-                    <p className={`text-[10px] font-display font-bold uppercase ${theme.textMuted}`}>Daily Burn</p>
+                    <p className={`text-[10px] font-display font-bold uppercase ${theme.textMuted}`}>Daily Avg</p>
                     <p className={`text-xs font-display font-bold tabular-nums ${theme.textAccent}`}>
                       {formatAmount(analyticsData.dailyAvgExpense)}/d
                     </p>
                   </div>
                 </div>
 
-                {/* 3-Up Core Flow Pills: Income / Net / Runway */}
-                <div className="grid grid-cols-3 gap-2">
-                  <div className={`p-2 rounded-2xl min-w-0 ${subtleWellClass}`}>
-                    <p className={`truncate text-[10px] font-display font-bold uppercase ${theme.textMuted}`}>Income</p>
-                    <p className={`truncate text-xs sm:text-sm font-display font-bold tabular-nums mt-0.5 ${theme.incomeText}`}>
+                {/* Income & Net Flow */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className={`p-2.5 rounded-2xl min-w-0 ${subtleWellClass}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5">
+                      <span className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>Income</span>
+                      {analyticsData.savingsRate !== null && (
+                        <span
+                          className={`text-[10px] font-display font-bold ${
+                            analyticsData.savingsRate >= 0 ? theme.incomeText : theme.expenseText
+                          }`}
+                        >
+                          {analyticsData.savingsRate >= 0 ? `${analyticsData.savingsRate}% saved` : 'Over'}
+                        </span>
+                      )}
+                    </div>
+                    <p className={`text-sm font-display font-bold tabular-nums mt-0.5 truncate ${theme.incomeText}`}>
                       +{formatAmount(analyticsData.totalIncome, { signed: false })}
                     </p>
-                    {analyticsData.savingsRate !== null && (
-                      <p className={`truncate text-[9.5px] font-bold ${analyticsData.savingsRate >= 0 ? theme.incomeText : theme.expenseText}`}>
-                        {analyticsData.savingsRate >= 0 ? `${analyticsData.savingsRate}% saved` : 'Over income'}
-                      </p>
-                    )}
                   </div>
 
-                  <div className={`p-2 rounded-2xl min-w-0 ${subtleWellClass}`}>
-                    <p className={`truncate text-[10px] font-display font-bold uppercase ${theme.textMuted}`}>Net Flow</p>
+                  <div className={`p-2.5 rounded-2xl min-w-0 ${subtleWellClass}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5">
+                      <span className={`text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>Net Flow</span>
+                      {analyticsRange === 'month' && (
+                        <span className={`text-[10px] font-semibold ${theme.textMuted}`}>
+                          Est {formatCompactNumber(analyticsData.projectedMonthSpend)}
+                        </span>
+                      )}
+                    </div>
                     <p
-                      className={`truncate text-xs sm:text-sm font-display font-bold tabular-nums mt-0.5 ${
+                      className={`text-sm font-display font-bold tabular-nums mt-0.5 truncate ${
                         analyticsData.netFlow >= 0 ? theme.incomeText : theme.expenseText
                       }`}
                     >
                       {analyticsData.netFlow >= 0 ? '+' : '-'}
                       {formatAmount(Math.abs(analyticsData.netFlow), { signed: false })}
-                    </p>
-                    <p className={`truncate text-[9.5px] font-semibold ${theme.textMuted}`}>
-                      {analyticsRange === 'month'
-                        ? `Est ${formatCompactNumber(analyticsData.projectedMonthSpend)}`
-                        : 'In - Out'}
-                    </p>
-                  </div>
-
-                  <div className={`p-2 rounded-2xl min-w-0 ${subtleWellClass}`}>
-                    <p className={`truncate text-[10px] font-display font-bold uppercase ${theme.textMuted}`}>Runway</p>
-                    <p className={`truncate text-xs sm:text-sm font-display font-bold tabular-nums mt-0.5 ${theme.infoText}`}>
-                      {analyticsData.cashRunwayDays !== null ? `${analyticsData.cashRunwayDays}d` : '—'}
-                    </p>
-                    <p className={`truncate text-[9.5px] font-semibold ${theme.textMuted}`}>
-                      {analyticsData.noSpendDays}d zero
                     </p>
                   </div>
                 </div>
@@ -1031,7 +911,7 @@ export function InsightsTab({
                 </div>
               </div>
 
-              {/* Liquid Balance Trajectory Card (Monarch / Copilot Style) */}
+              {/* Liquid Balance Trajectory Card */}
               <div className={`p-4 rounded-3xl space-y-2.5 md:flex md:flex-col md:justify-between xl:col-span-7 ${theme.card}`}>
                 <div className="flex items-start justify-between gap-2 flex-wrap">
                   <div className="min-w-0">
@@ -1069,7 +949,7 @@ export function InsightsTab({
                     </p>
                   </div>
                   <div className={`px-2.5 py-1 rounded-2xl text-right shrink-0 ${subtleWellClass}`}>
-                    <p className={`text-[9.5px] font-display font-bold uppercase ${theme.textMuted}`}>Period Change</p>
+                    <p className={`text-[9.5px] font-display font-bold uppercase ${theme.textMuted}`}>Change</p>
                     <p
                       className={`text-xs font-display font-bold tabular-nums ${
                         trajectory.change >= 0 ? theme.incomeText : theme.expenseText
@@ -1179,12 +1059,12 @@ export function InsightsTab({
                 )}
               </div>
 
-              {/* Dual Cash Flow Trend Chart (Income vs Spend or Spend-only) */}
+              {/* Income vs Spend Comparison Bars */}
               <div className={`p-4 rounded-3xl space-y-2.5 xl:col-span-6 ${theme.card}`}>
                 <div className="flex items-start justify-between gap-2 flex-wrap">
                   <div className="min-w-0">
                     <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>
-                      {trendMode === 'dual' ? 'Income vs Spend' : 'Daily Spend Rhythm'}
+                      {trendMode === 'dual' ? 'Income vs Spend' : 'Spend Trend'}
                     </h4>
                     {selectedDualBar && (
                       <div className="mt-1 flex max-w-full items-center gap-1.5 flex-wrap">
@@ -1330,161 +1210,21 @@ export function InsightsTab({
                 </div>
               </div>
 
-              {/* Copilot-Style Smooth Cumulative Spending Pace */}
-              {paceGeometry && analyticsData.totalExpense > 0 && (
-                <div className={`p-4 rounded-3xl space-y-2.5 xl:col-span-6 ${theme.card}`}>
-                  <div className="flex items-start justify-between gap-2 flex-wrap">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Spending Pace</h4>
-                        {paceStatusSummary && (
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-display font-bold tabular-nums border ${theme.badgeBorder} ${
-                              paceStatusSummary.state === 'slower'
-                                ? theme.incomeBadge
-                                : paceStatusSummary.state === 'faster'
-                                ? theme.expenseBadge
-                                : theme.transferBadge
-                            }`}
-                          >
-                            {paceStatusSummary.state === 'slower'
-                              ? `▼ ${formatAmount(paceStatusSummary.absDiff)} slower`
-                              : paceStatusSummary.state === 'faster'
-                              ? `▲ ${formatAmount(paceStatusSummary.absDiff)} faster`
-                              : 'On pace'}
-                          </span>
-                        )}
-                      </div>
-                      {selectedPacePoint && (
-                        <p className={`text-[11px] font-semibold mt-0.5 tabular-nums ${theme.textSecondary}`}>
-                          {selectedPacePoint.label}:{' '}
-                          <strong className={`font-display ${theme.textAccent}`}>
-                            {formatAmount(selectedPacePoint.currentCum)}
-                          </strong>
-                          {selectedPacePoint.prevCum !== null && (
-                            <span className={theme.textMuted}> · Prev {formatAmount(selectedPacePoint.prevCum)}</span>
-                          )}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 text-[10px] font-display font-bold shrink-0">
-                      <span className={`px-2 py-0.5 rounded-full ${subtleWellClass} ${theme.textAccent}`}>Now</span>
-                      {paceGeometry.prevLinePath && (
-                        <span className={`px-2 py-0.5 rounded-full ${subtleWellClass} ${theme.textMuted}`}>Prev</span>
-                      )}
-                      {paceGeometry.budgetY !== null && (
-                        <span className={`px-2 py-0.5 rounded-full ${theme.transferSoft}`}>Limit</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <svg
-                    viewBox={`0 0 ${paceGeometry.width} ${paceGeometry.height}`}
-                    className="w-full h-24 overflow-visible"
-                    role="img"
-                    aria-label="Cumulative spend pace chart"
-                  >
-                    <defs>
-                      <linearGradient id="veloPaceFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={theme.accentHex} stopOpacity="0.32" />
-                        <stop offset="100%" stopColor={theme.accentHex} stopOpacity="0.01" />
-                      </linearGradient>
-                    </defs>
-
-                    {paceGeometry.budgetY !== null && (
-                      <line
-                        x1={paceGeometry.padX}
-                        y1={paceGeometry.budgetY}
-                        x2={paceGeometry.width - paceGeometry.padX}
-                        y2={paceGeometry.budgetY}
-                        stroke={theme.transferHex}
-                        strokeWidth="1.5"
-                        strokeDasharray="4 3"
-                      />
-                    )}
-
-                    {paceGeometry.prevLinePath && (
-                      <path
-                        fill="none"
-                        stroke={theme.mutedStrokeHex}
-                        strokeWidth="1.8"
-                        strokeDasharray="4 3"
-                        strokeLinecap="round"
-                        d={paceGeometry.prevLinePath}
-                      />
-                    )}
-
-                    <path fill="url(#veloPaceFill)" d={paceGeometry.curAreaPath} />
-                    <path
-                      fill="none"
-                      stroke={theme.paceLineHex}
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                      d={paceGeometry.curLinePath}
-                    />
-
-                    {paceGeometry.curCoords[activePaceIdx] && (
-                      <line
-                        x1={paceGeometry.curCoords[activePaceIdx].x}
-                        y1={paceGeometry.padY}
-                        x2={paceGeometry.curCoords[activePaceIdx].x}
-                        y2={paceGeometry.height - paceGeometry.padY}
-                        stroke={theme.accentHex}
-                        strokeWidth="1.1"
-                        strokeDasharray="2.5 2.5"
-                      />
-                    )}
-
-                    {paceGeometry.curCoords.map((coord, idx) => {
-                      const active = idx === activePaceIdx;
-                      return (
-                        <g
-                          key={idx}
-                          className="cursor-pointer"
-                          onClick={() => {
-                            playQuickChip();
-                            setSelectedPaceIdx(idx);
-                          }}
-                        >
-                          <circle cx={coord.x} cy={coord.y} r="10" fill="transparent" />
-                          <circle
-                            cx={coord.x}
-                            cy={coord.y}
-                            r={active ? 4.3 : 2.1}
-                            fill={active ? theme.accentHex : theme.paceDotHex}
-                            stroke={theme.outlineHex}
-                            strokeWidth={active ? 1.5 : 0.8}
-                          />
-                        </g>
-                      );
-                    })}
-                  </svg>
-
-                  <div className={`flex items-center justify-between text-[10px] font-semibold ${theme.textMuted}`}>
-                    <span>{pacePoints[0]?.label}</span>
-                    <span>Tap points to inspect pace</span>
-                    <span>{pacePoints[pacePoints.length - 1]?.label}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Biggest Movers & Key Callouts */}
-              {(hasMovers || analyticsData.smartInsights.length > 0) && (
-                <div className={`p-4 rounded-3xl space-y-2.5 xl:col-span-7 ${theme.card}`}>
+              {/* Top Categories & Period Shifts */}
+              {(analyticsData.categoryBreakdown.length > 0 || hasMovers) && (
+                <div className={`p-4 rounded-3xl space-y-3 xl:col-span-6 ${theme.card}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Key Movers &amp; Signals</h4>
-                    {analyticsData.categoryBreakdown.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playQuickChip();
-                          setActiveSection('categories');
-                        }}
-                        className={`text-[11px] font-display font-bold tactile-press ${theme.textAccent}`}
-                      >
-                        Categories →
-                      </button>
-                    )}
+                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Top Categories</h4>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playQuickChip();
+                        setActiveSection('spending');
+                      }}
+                      className={`text-[11px] font-display font-bold tactile-press ${theme.textAccent}`}
+                    >
+                      All spending →
+                    </button>
                   </div>
 
                   {hasMovers && (
@@ -1496,7 +1236,7 @@ export function InsightsTab({
                           onClick={() => {
                             playQuickChip();
                             setSelectedDonutCatId(cat.id);
-                            setActiveSection('categories');
+                            setActiveSection('spending');
                           }}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold flex items-center gap-1.5 tactile-press ${theme.expenseSoft} border ${theme.badgeBorder}`}
                         >
@@ -1515,7 +1255,7 @@ export function InsightsTab({
                           onClick={() => {
                             playQuickChip();
                             setSelectedDonutCatId(cat.id);
-                            setActiveSection('categories');
+                            setActiveSection('spending');
                           }}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold flex items-center gap-1.5 tactile-press ${theme.incomeSoft} border ${theme.incomeSoftBorder}`}
                         >
@@ -1530,451 +1270,54 @@ export function InsightsTab({
                     </div>
                   )}
 
-                  {analyticsData.smartInsights.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {analyticsData.smartInsights.slice(0, 4).map((insight, index) => (
-                        <div key={index} className={`p-2.5 rounded-2xl flex items-center gap-2.5 min-w-0 ${subtleWellClass}`}>
-                          <span
-                            className={`w-8 h-8 rounded-2xl flex items-center justify-center text-sm shrink-0 ${theme.accentBadge} ${theme.iconBadge}`}
-                          >
-                            {insight.icon}
-                          </span>
-                          <div className="min-w-0">
-                            <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>{insight.title}</p>
-                            <p className={`text-[10.5px] font-medium leading-snug line-clamp-2 ${theme.textSecondary}`}>
-                              {insight.detail}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Quick Top Categories Card */}
-              {analyticsData.categoryBreakdown.length > 0 && (
-                <div
-                  className={`p-4 rounded-3xl space-y-2.5 ${
-                    hasMovers || analyticsData.smartInsights.length > 0 ? 'xl:col-span-5' : 'md:col-span-2 xl:col-span-12'
-                  } ${theme.card}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Top Categories</h4>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playQuickChip();
-                        setActiveSection('categories');
-                      }}
-                      className={`text-[11px] font-display font-bold tactile-press ${theme.textAccent}`}
-                    >
-                      Explore →
-                    </button>
-                  </div>
-                  <div className="space-y-2.5">
-                    {analyticsData.categoryBreakdown.slice(0, 5).map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          playQuickChip();
-                          setSelectedDonutCatId(item.id);
-                          setActiveSection('categories');
-                        }}
-                        className="w-full text-left space-y-1 cursor-pointer tactile-press"
-                      >
-                        <div className="flex items-center justify-between text-xs gap-2 tabular-nums">
-                          <span className={`min-w-0 flex-1 font-display font-bold truncate flex items-center gap-1.5 ${theme.textPrimary}`}>
-                            <span className="shrink-0">{item.icon}</span>
-                            <span className="truncate">{item.name}</span>
-                          </span>
-                          <span className="shrink-0 flex items-center gap-1.5">
-                            <span className={`font-display font-bold ${theme.textPrimary}`}>{formatAmount(item.amount)}</span>
-                            <span className={`text-[10.5px] font-semibold ${theme.textMuted}`}>({item.pct}%)</span>
-                          </span>
-                        </div>
-                        <div className={`w-full h-2 rounded-full overflow-hidden ${theme.trackBg}`}>
-                          <div
-                            className="h-full rounded-full"
-                            style={{ width: `${Math.max(4, item.pct)}%`, backgroundColor: item.color }}
-                          />
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* SECTION 2: CASH FLOW (SANKEY + RECURRING RADAR + WALLETS + SPLITS) */}
-      {activeSection === 'cashflow' && (
-        <div key="insights-cashflow" className={`flex-1 min-h-0 custom-scroll pt-0.5 space-y-3 animate-tab ${scrollPaddingClass}`}>
-          {!hasActivity && recurring.count === 0 ? (
-            <EmptyState
-              theme={theme}
-              icon="🌊"
-              title={`No cash flow in ${analyticsData.windowLabel}`}
-              subtitle="Log income, expenses, or transfers to visualize your money streams and recurring subscriptions."
-            />
-          ) : (
-            <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 md:gap-4 md:items-start xl:grid-cols-12">
-              {/* Monarch-Style Visual Cash Flow Sankey Stream */}
-              {sankeyGeometry && (
-                <div className={`p-4 rounded-3xl space-y-3 md:col-span-2 xl:col-span-12 ${theme.card}`}>
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div>
-                      <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Cash Flow Stream</h4>
-                      <p className={`text-[11px] font-semibold ${theme.textMuted}`}>
-                        {focusedSankeyNode
-                          ? `${focusedSankeyNode.icon} ${focusedSankeyNode.name}: ${formatAmount(focusedSankeyNode.amount)} (${focusedSankeyNode.sharePct}% of pool)`
-                          : `Total pool: ${formatAmount(sankey.pool)} · Tap any stream to highlight`}
-                      </p>
-                    </div>
-                    {sankey.surplus > 0 ? (
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold border ${theme.badgeBorder} ${theme.incomeBadge}`}>
-                        Net Saved +{formatAmount(sankey.surplus, { signed: false })}
-                      </span>
-                    ) : sankey.deficit > 0 ? (
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold border ${theme.badgeBorder} ${theme.transferBadge}`}>
-                        Reserve Draw {formatAmount(sankey.deficit)}
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {/* Symmetric Left Labels | Smooth Flowing SVG Ribbons | Right Labels */}
-                  <div className="grid grid-cols-12 items-stretch gap-1.5 sm:gap-2 min-h-[210px]">
-                    <div className="col-span-4 flex flex-col justify-between py-1 gap-1.5 min-w-0">
-                      {sankey.sources.map((src) => {
-                        const isFocused = focusedSankeyId === src.id;
-                        return (
-                          <button
-                            key={src.id}
-                            type="button"
-                            onClick={() => {
-                              playQuickChip();
-                              setFocusedSankeyId((prev) => (prev === src.id ? null : src.id));
-                            }}
-                            className={`px-2 py-1.5 rounded-xl text-left border transition-all min-w-0 tactile-press ${
-                              isFocused
-                                ? `${theme.cardElevated} ${theme.cardSelectedBorder}`
-                                : `${subtleWellClass} border-transparent`
-                            }`}
-                          >
-                            <div className="flex items-center gap-1 min-w-0">
-                              <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: src.color }}
-                                aria-hidden="true"
-                              />
-                              <span className={`text-[10.5px] font-display font-bold truncate ${theme.textPrimary}`}>
-                                {src.icon} {src.name}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums mt-0.5">
-                              <span className={theme.textSecondary}>{formatAmount(src.amount)}</span>
-                              <span className={theme.textMuted}>{src.sharePct}%</span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="col-span-4 flex items-center justify-center min-w-0">
-                      <svg
-                        viewBox={`0 0 ${sankeyGeometry.width} ${sankeyGeometry.height}`}
-                        preserveAspectRatio="none"
-                        className="w-full h-full min-h-[210px]"
-                        role="img"
-                        aria-label="Income to category and savings cash flow diagram"
-                      >
-                        {sankeyGeometry.leftRibbons.map((ribbon) => {
-                          const dim = focusedSankeyId && focusedSankeyId !== ribbon.id;
-                          return (
-                            <path
-                              key={ribbon.id}
-                              d={ribbon.d}
-                              fill={ribbon.color}
-                              fillOpacity={dim ? 0.16 : focusedSankeyId === ribbon.id ? 0.85 : 0.52}
-                              className="transition-opacity duration-200 cursor-pointer"
-                              onClick={() => {
-                                playQuickChip();
-                                setFocusedSankeyId((prev) => (prev === ribbon.id ? null : ribbon.id));
-                              }}
-                            />
-                          );
-                        })}
-
-                        {sankeyGeometry.rightRibbons.map((ribbon) => {
-                          const dim = focusedSankeyId && focusedSankeyId !== ribbon.id;
-                          return (
-                            <path
-                              key={ribbon.id}
-                              d={ribbon.d}
-                              fill={ribbon.color}
-                              fillOpacity={dim ? 0.16 : focusedSankeyId === ribbon.id ? 0.88 : 0.55}
-                              className="transition-opacity duration-200 cursor-pointer"
-                              onClick={() => {
-                                playQuickChip();
-                                setFocusedSankeyId((prev) => (prev === ribbon.id ? null : ribbon.id));
-                              }}
-                            />
-                          );
-                        })}
-
-                        <rect
-                          x={sankeyGeometry.midX - 5}
-                          y={sankeyGeometry.padY}
-                          width="10"
-                          height={sankeyGeometry.usableH}
-                          rx="5"
-                          fill={theme.accentHex}
-                          stroke={theme.outlineHex}
-                          strokeWidth="1.5"
-                        />
-                      </svg>
-                    </div>
-
-                    <div className="col-span-4 flex flex-col justify-between py-1 gap-1.5 min-w-0">
-                      {sankey.targets.map((tgt) => {
-                        const isFocused = focusedSankeyId === tgt.id;
-                        return (
-                          <button
-                            key={tgt.id}
-                            type="button"
-                            onClick={() => {
-                              playQuickChip();
-                              setFocusedSankeyId((prev) => (prev === tgt.id ? null : tgt.id));
-                            }}
-                            className={`px-2 py-1.5 rounded-xl text-left border transition-all min-w-0 tactile-press ${
-                              isFocused
-                                ? `${theme.cardElevated} ${theme.cardSelectedBorder}`
-                                : `${subtleWellClass} border-transparent`
-                            }`}
-                          >
-                            <div className="flex items-center gap-1 min-w-0">
-                              <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{ backgroundColor: tgt.color }}
-                                aria-hidden="true"
-                              />
-                              <span className={`text-[10.5px] font-display font-bold truncate ${tgt.isSavings ? theme.incomeText : theme.textPrimary}`}>
-                                {tgt.icon} {tgt.name}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums mt-0.5">
-                              <span className={tgt.isSavings ? theme.incomeText : theme.textSecondary}>
-                                {formatAmount(tgt.amount)}
-                              </span>
-                              <span className={theme.textMuted}>{tgt.sharePct}%</span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Recurring & Subscriptions Radar (Rocket Money / Copilot Inspiration) */}
-              <div className={`p-4 rounded-3xl space-y-2.5 xl:col-span-6 ${theme.card}`}>
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Recurring &amp; Subscriptions</h4>
-                    <p className={`text-[11px] font-semibold ${theme.textMuted}`}>
-                      Auto-detected repeating payments (190d)
-                    </p>
-                  </div>
-                  {recurring.count > 0 && (
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold tabular-nums border ${theme.badgeBorder} ${theme.accentBadge}`}>
-                      ~{formatAmount(recurring.monthlyCommittedTotal)}/mo
-                    </span>
-                  )}
-                </div>
-
-                {recurring.count === 0 ? (
-                  <div className={`p-3.5 rounded-2xl text-center space-y-1 ${subtleWellClass}`}>
-                    <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>No recurring cycles detected yet</p>
-                    <p className={`text-[11px] font-medium leading-relaxed ${theme.textMuted}`}>
-                      Log subscriptions or bills with consistent notes (e.g. Spotify, Rent, Gym) over 2+ cycles to see monthly commitments and upcoming dates.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {recurring.items.map((item) => (
-                      <div
-                        key={item.key}
-                        className={`p-2.5 rounded-2xl flex items-center justify-between gap-2 min-w-0 ${subtleWellClass}`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className={`w-8 h-8 rounded-2xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}
-                            style={{ backgroundColor: item.color }}
-                          >
-                            {item.icon}
-                          </span>
-                          <div className="min-w-0">
-                            <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>{item.name}</p>
-                            <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-semibold mt-0.5">
-                              <span className={`px-1.5 py-0.5 rounded-full ${theme.infoSoft}`}>
-                                {item.cadence} · {item.occurrences}×
-                              </span>
-                              <span className={theme.textMuted}>
-                                Next ~{item.nextDateLabel}
-                                {item.daysUntil >= 0 && item.daysUntil <= 7 ? ` (in ${item.daysUntil}d)` : ''}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0 tabular-nums">
-                          <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>
-                            {formatAmount(item.lastAmount)}
-                          </p>
-                          {item.cadence !== 'Monthly' && (
-                            <p className={`text-[10px] font-semibold ${theme.textMuted}`}>
-                              ~{formatAmount(item.monthlyEquivalent)}/mo
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Account Cashflow & Income/Splits Stack */}
-              <div className="space-y-3 xl:col-span-6">
-                {analyticsData.walletCashflow?.length > 0 && (
-                  <div className={`p-4 rounded-3xl space-y-2.5 ${theme.card}`}>
-                    <div className="flex items-center justify-between">
-                      <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Account Cashflow</h4>
-                      <span className={`text-[11px] font-semibold ${theme.textMuted}`}>Inflow vs Outflow</span>
-                    </div>
+                  {analyticsData.categoryBreakdown.length > 0 && (
                     <div className="space-y-2.5">
-                      {analyticsData.walletCashflow.map((account) => (
-                        <div key={account.id} className={`p-2.5 rounded-2xl space-y-1.5 ${subtleWellClass}`}>
-                          <div className="flex items-center justify-between text-xs tabular-nums gap-2">
-                            <span className={`font-display font-bold truncate ${theme.textPrimary}`}>
-                              {account.icon} {account.name}
+                      {analyticsData.categoryBreakdown.slice(0, 5).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            playQuickChip();
+                            setSelectedDonutCatId(item.id);
+                            setActiveSection('spending');
+                          }}
+                          className="w-full text-left space-y-1 cursor-pointer tactile-press"
+                        >
+                          <div className="flex items-center justify-between text-xs gap-2 tabular-nums">
+                            <span className={`min-w-0 flex-1 font-display font-bold truncate flex items-center gap-1.5 ${theme.textPrimary}`}>
+                              <span className="shrink-0">{item.icon}</span>
+                              <span className="truncate">{item.name}</span>
                             </span>
-                            <span
-                              className={`font-display font-bold shrink-0 ${
-                                account.net >= 0 ? theme.incomeText : theme.expenseText
-                              }`}
-                            >
-                              {account.net >= 0 ? '+' : '-'}
-                              {formatAmount(Math.abs(account.net))}
+                            <span className="shrink-0 flex items-center gap-1.5">
+                              <span className={`font-display font-bold ${theme.textPrimary}`}>{formatAmount(item.amount)}</span>
+                              <span className={`text-[10.5px] font-semibold ${theme.textMuted}`}>({item.pct}%)</span>
                             </span>
                           </div>
                           <div className={`w-full h-2 rounded-full overflow-hidden ${theme.trackBg}`}>
                             <div
                               className="h-full rounded-full"
-                              style={{ width: `${Math.max(4, account.expenseSharePct)}%`, backgroundColor: account.color }}
+                              style={{ width: `${Math.max(4, item.pct)}%`, backgroundColor: item.color }}
                             />
                           </div>
-                          <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
-                            <span className={theme.incomeText}>In +{formatAmount(account.inflow, { signed: false })}</span>
-                            <span className={theme.expenseText}>Out -{formatAmount(account.outflow, { signed: false })}</span>
-                            {account.transferNet !== 0 && (
-                              <span className={theme.transferText}>
-                                ⇄ {account.transferNet > 0 ? '+' : '-'}
-                                {formatAmount(Math.abs(account.transferNet), { signed: false })}
-                              </span>
-                            )}
-                            <span>{account.expenseSharePct}% share</span>
-                          </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
-                  </div>
-                )}
-
-                {(analyticsData.incomeBreakdown?.length > 0 || hasSplitLedgerActivity || analyticsData.transferVolume > 0) && (
-                  <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
-                    {analyticsData.incomeBreakdown?.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Income Sources</h4>
-                          <span className={`text-xs font-display font-bold tabular-nums ${theme.incomeText}`}>
-                            +{formatAmount(analyticsData.totalIncome, { signed: false })}
-                          </span>
-                        </div>
-                        <div className="space-y-1.5">
-                          {analyticsData.incomeBreakdown.map((inc) => (
-                            <div key={inc.id} className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                              <span className={`min-w-0 font-display font-bold truncate ${theme.textPrimary}`}>
-                                {inc.icon} {inc.name}
-                              </span>
-                              <span className={`shrink-0 font-display font-bold ${theme.incomeText}`}>
-                                +{formatAmount(inc.amount, { signed: false })} ({inc.pct}%)
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {hasSplitLedgerActivity && (
-                      <div className={`${analyticsData.incomeBreakdown?.length > 0 ? `pt-2.5 border-t border-dashed ${theme.divider}` : ''} space-y-1.5`}>
-                        <div className="flex items-center justify-between text-xs">
-                          <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>🤝 Split Recovery</h4>
-                          <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
-                            {splitRecoveryPct}% recovered
-                          </span>
-                        </div>
-                        <div className={`w-full h-2.5 rounded-full overflow-hidden p-0.5 ${theme.trackBg}`}>
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${theme.incomeBar}`}
-                            style={{ width: `${Math.max(4, splitRecoveryPct)}%` }}
-                          />
-                        </div>
-                        <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
-                          <span>Created: {formatAmount(analyticsData.owedCreatedInPeriod)}</span>
-                          <span className={theme.incomeText}>Settled: +{formatAmount(analyticsData.totalSettledInPeriod, { signed: false })}</span>
-                          <span className={theme.transferText}>Pending: {formatAmount(activeCurrencyPendingOwed)}</span>
-                        </div>
-                        {activeCurrencyPersonSplits.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {activeCurrencyPersonSplits.slice(0, 6).map((person) => (
-                              <span
-                                key={person.key}
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-display font-bold tabular-nums border ${theme.transferBadge} ${theme.badgeBorder}`}
-                              >
-                                {person.name} · {formatAmount(person.activePending)}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {analyticsData.transferVolume > 0 && (
-                      <div className={`pt-2 border-t border-dashed flex items-center justify-between gap-2 text-[11px] font-semibold ${theme.divider}`}>
-                        <span className={theme.textMuted}>Internal Transfers ({analyticsData.transferCount})</span>
-                        <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
-                          ⇄ {formatAmount(analyticsData.transferVolume)}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
       )}
 
-      {/* SECTION 3: CATEGORIES & BUDGET VELOCITY */}
-      {activeSection === 'categories' && (
-        <div key="insights-categories" className={`flex-1 min-h-0 custom-scroll pt-0.5 space-y-3 animate-tab ${scrollPaddingClass}`}>
+      {/* SECTION 2: SPENDING (CATEGORIES, BUDGETS, MERCHANTS & LARGEST) */}
+      {activeSection === 'spending' && (
+        <div key="insights-spending" className={`flex-1 min-h-0 custom-scroll pt-0.5 space-y-3 animate-tab ${scrollPaddingClass}`}>
           {analyticsData.categoryBreakdown.length === 0 && analyticsData.budgetedCategories.length === 0 ? (
             <EmptyState
               theme={theme}
               icon="🍩"
-              title="No spending categories yet"
+              title="No expenses in this period"
               subtitle={`No expenses were logged during ${analyticsData.windowLabel}.`}
             />
           ) : (
@@ -1982,11 +1325,11 @@ export function InsightsTab({
               {analyticsData.categoryBreakdown.length > 0 && (
                 <div className={`p-4 rounded-3xl space-y-3.5 xl:col-span-6 ${theme.card}`}>
                   <div className="flex items-center justify-between">
-                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Category Breakdown</h4>
+                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Where It Went</h4>
                     <span className={`text-[11px] font-semibold ${theme.textMuted}`}>Tap bar or ring to inspect</span>
                   </div>
 
-                  {/* Apple Card-Style Segmented Allocation Bar */}
+                  {/* Multi-Color Segmented Allocation Bar */}
                   <div className={`w-full h-3.5 rounded-full overflow-hidden flex p-0.5 gap-0.5 ${theme.trackBg}`}>
                     {analyticsData.categoryBreakdown.map((item) => {
                       const isFocused = activeCategory?.id === item.id;
@@ -2012,7 +1355,7 @@ export function InsightsTab({
                     })}
                   </div>
 
-                  {/* Enlarged Interactive Donut + Selected Category Hero */}
+                  {/* Interactive Donut + Active Category Detail */}
                   <div className="flex items-center gap-4 py-1">
                     <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
                       <svg className="w-32 h-32 -rotate-90" viewBox="0 0 128 128" aria-label="Spending by category chart">
@@ -2098,7 +1441,7 @@ export function InsightsTab({
                     )}
                   </div>
 
-                  {/* Drill-Down Top Items in Selected Category */}
+                  {/* Top Items in Selected Category */}
                   {activeCategory?.topItems?.length > 0 && (
                     <div className={`p-2.5 rounded-2xl space-y-1.5 ${subtleWellClass}`}>
                       <p className={`text-[10px] font-display font-bold uppercase tracking-wider px-0.5 ${theme.textMuted}`}>
@@ -2127,7 +1470,7 @@ export function InsightsTab({
                     </div>
                   )}
 
-                  {/* Share-Indexed Category Rows */}
+                  {/* Share-Indexed Category List */}
                   <div className="space-y-2 pt-1">
                     {analyticsData.categoryBreakdown.map((item) => {
                       const isFocused = activeCategory?.id === item.id;
@@ -2186,15 +1529,15 @@ export function InsightsTab({
                 </div>
               )}
 
-              {/* Right Column: Copilot Budget Velocity Guardrails + Merchants + Largest */}
+              {/* Right Column: Monthly Budgets + Top Merchants + Largest Expenses */}
               <div className="space-y-3 md:space-y-4 xl:col-span-6">
                 {analyticsData.budgetedCategories.length > 0 && activeCurrency === homeCurrencyMeta.code && (
                   <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div>
-                        <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Budget Pacing · This Month</h4>
+                        <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Monthly Budgets</h4>
                         <p className={`text-[10.5px] font-semibold ${theme.textMuted}`}>
-                          Vertical tick = Today ({analyticsData.monthElapsedPct}% elapsed · {analyticsData.remainingDaysInMonth}d left)
+                          Tick = Today ({analyticsData.monthElapsedPct}% elapsed · {analyticsData.remainingDaysInMonth}d left)
                         </p>
                       </div>
                       <span className={`text-[11px] font-display font-bold tabular-nums shrink-0 ${theme.textAccent}`}>
@@ -2334,321 +1677,355 @@ export function InsightsTab({
         </div>
       )}
 
-      {/* SECTION 4: HABITS (DISCIPLINE, HEATMAP & TIMING) */}
-      {activeSection === 'habits' && (
-        <div key="insights-habits" className={`flex-1 min-h-0 custom-scroll pt-0.5 space-y-3 animate-tab ${scrollPaddingClass}`}>
-          {analyticsData.expenseCount === 0 ? (
+      {/* SECTION 3: CASH FLOW (SANKEY + RECURRING + WALLETS & SPLITS) */}
+      {activeSection === 'cashflow' && (
+        <div key="insights-cashflow" className={`flex-1 min-h-0 custom-scroll pt-0.5 space-y-3 animate-tab ${scrollPaddingClass}`}>
+          {!hasActivity && recurring.count === 0 ? (
             <EmptyState
               theme={theme}
-              icon="🧭"
-              title="No pattern metrics available"
-              subtitle="Log expenses during this period to analyze weekday rhythm, time windows, and spend tiers."
+              icon="🌊"
+              title={`No cash flow in ${analyticsData.windowLabel}`}
+              subtitle="Log income, expenses, or transfers to see where your money flows and recurring subscriptions."
             />
           ) : (
-            <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 md:gap-4 md:items-start">
-              {/* 4-Card Habit KPI Strip */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 md:gap-3 md:col-span-2">
-                <div className={`p-3 rounded-3xl min-w-0 flex flex-col justify-between ${theme.card}`}>
-                  <span className={`truncate text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🎯 Median</span>
-                  <p className={`truncate text-base font-display font-bold tabular-nums mt-1 ${theme.textAccent}`}>
-                    {formatAmount(analyticsData.medianTicket)}
-                  </p>
-                  <span className={`truncate text-[10.5px] font-semibold tabular-nums ${theme.textSecondary}`}>
-                    90th %: {formatAmount(analyticsData.p90Ticket)}
-                  </span>
-                </div>
-
-                <div className={`p-3 rounded-3xl min-w-0 flex flex-col justify-between ${theme.card}`}>
-                  <span className={`truncate text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>💰 Daily Avg</span>
-                  <p className={`truncate text-base font-display font-bold tabular-nums mt-1 ${theme.textPrimary}`}>
-                    {formatAmount(analyticsData.dailyAvgExpense)}/d
-                  </p>
-                  <span className={`truncate text-[10px] font-semibold ${theme.textSecondary}`}>
-                    {analyticsData.activeSpendDays} spend days
-                  </span>
-                </div>
-
-                <div className={`p-3 rounded-3xl min-w-0 flex flex-col justify-between ${theme.card}`}>
-                  <span className={`truncate text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🛡️ Zero-Spend</span>
-                  <p className={`truncate text-base font-display font-bold tabular-nums mt-1 ${theme.incomeText}`}>
-                    {analyticsData.noSpendPct}%
-                  </p>
-                  <span className={`truncate text-[10.5px] font-semibold ${theme.textSecondary}`}>
-                    🔥 {analyticsData.longestNoSpendStreak}d streak
-                  </span>
-                </div>
-
-                <div className={`flex flex-col justify-between min-w-0 p-3 rounded-3xl ${theme.card}`}>
-                  <span className={`truncate text-[10.5px] font-display font-bold uppercase ${theme.textMuted}`}>🏆 Peak Day</span>
-                  <p className={`text-base font-display font-bold tabular-nums mt-1 truncate ${theme.transferText}`}>
-                    {analyticsData.peakDow?.amount > 0 ? analyticsData.peakDow.label : '—'}
-                  </p>
-                  <span className={`text-[10px] font-semibold tabular-nums truncate ${theme.textSecondary}`}>
-                    {analyticsData.peakDow?.amount > 0
-                      ? `${formatAmount(Math.round(analyticsData.peakDow.amount))} (${analyticsData.peakDow.sharePct}%)`
-                      : 'No spend yet'}
-                  </span>
-                </div>
-              </div>
-
-              {/* 35-Day Spend Intensity Calendar Heatmap */}
-              {heatmapCells.length > 0 && (
-                <div className={`p-4 rounded-3xl space-y-2.5 md:col-span-2 ${theme.card}`}>
+            <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-2 md:gap-4 md:items-start xl:grid-cols-12">
+              {sankeyGeometry && (
+                <div className={`p-4 rounded-3xl space-y-3 md:col-span-2 xl:col-span-12 ${theme.card}`}>
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
-                      <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>5-Week Spend Heatmap</h4>
-                      {activeHeatmapCell && (
-                        <p className={`text-[11px] font-semibold tabular-nums ${theme.textSecondary}`}>
-                          {activeHeatmapCell.dateLabel}:{' '}
-                          <strong className={`font-display ${activeHeatmapCell.amount > 0 ? theme.textAccent : theme.incomeText}`}>
-                            {activeHeatmapCell.amount > 0 ? formatAmount(activeHeatmapCell.amount) : 'Zero spend'}
-                          </strong>
-                        </p>
-                      )}
+                      <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Cash Flow Stream</h4>
+                      <p className={`text-[11px] font-semibold ${theme.textMuted}`}>
+                        {focusedSankeyNode
+                          ? `${focusedSankeyNode.icon} ${focusedSankeyNode.name}: ${formatAmount(focusedSankeyNode.amount)} (${focusedSankeyNode.sharePct}% of pool)`
+                          : `Total pool: ${formatAmount(sankey.pool)} · Tap any stream to highlight`}
+                      </p>
                     </div>
-                    <div className={`flex items-center gap-1 text-[10px] font-semibold ${theme.textMuted}`}>
-                      <span>Less</span>
-                      <span className={`w-2.5 h-2.5 rounded-sm ${subtleWellClass}`} />
-                      <span className={`w-2.5 h-2.5 rounded-sm ${theme.heatmapLegend1}`} />
-                      <span className={`w-2.5 h-2.5 rounded-sm ${theme.heatmapLegend2}`} />
-                      <span className={`w-2.5 h-2.5 rounded-sm ${theme.heatmapLegend3}`} />
-                      <span className={`w-2.5 h-2.5 rounded-sm ${theme.heatmapLegend4}`} />
-                      <span>More</span>
-                    </div>
+                    {sankey.surplus > 0 ? (
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold border ${theme.badgeBorder} ${theme.incomeBadge}`}>
+                        Net Saved +{formatAmount(sankey.surplus, { signed: false })}
+                      </span>
+                    ) : sankey.deficit > 0 ? (
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold border ${theme.badgeBorder} ${theme.transferBadge}`}>
+                        Reserve Draw {formatAmount(sankey.deficit)}
+                      </span>
+                    ) : null}
                   </div>
 
-                  <div className="grid grid-cols-7 gap-1.5">
-                    {WEEKDAY_SHORT_HEADERS.map((hdr, idx) => (
-                      <div key={idx} className={`text-center text-[9.5px] font-display font-bold ${theme.textMuted}`}>
-                        {hdr}
-                      </div>
-                    ))}
-                    {heatmapCells.map((cell, idx) => {
-                      const isSelected = idx === activeHeatmapIdx;
-                      return (
-                        <button
-                          key={cell.dayIdx}
-                          type="button"
-                          disabled={cell.isFuture}
-                          aria-label={`${cell.dateLabel}: ${formatAmount(cell.amount)}`}
-                          aria-pressed={isSelected}
-                          onClick={() => {
-                            if (cell.isFuture) return;
-                            playQuickChip();
-                            setSelectedHeatmapIdx(idx);
-                          }}
-                          className={`h-7 rounded-lg text-[10px] font-display font-bold tabular-nums flex items-center justify-center transition-transform ${
-                            getHeatmapClass(cell)
-                          } ${isSelected ? `ring-2 ring-offset-1 ${theme.swatchRing} scale-105` : ''} ${
-                            cell.isFuture ? 'cursor-default' : 'cursor-pointer tactile-press'
-                          } ${cell.level < 3 ? theme.textSecondary : ''}`}
-                        >
-                          {cell.dayNum}
-                        </button>
-                      );
-                    })}
+                  <div className="grid grid-cols-12 items-stretch gap-1.5 sm:gap-2 min-h-[210px]">
+                    <div className="col-span-4 flex flex-col justify-between py-1 gap-1.5 min-w-0">
+                      {sankey.sources.map((src) => {
+                        const isFocused = focusedSankeyId === src.id;
+                        return (
+                          <button
+                            key={src.id}
+                            type="button"
+                            onClick={() => {
+                              playQuickChip();
+                              setFocusedSankeyId((prev) => (prev === src.id ? null : src.id));
+                            }}
+                            className={`px-2 py-1.5 rounded-xl text-left border transition-all min-w-0 tactile-press ${
+                              isFocused
+                                ? `${theme.cardElevated} ${theme.cardSelectedBorder}`
+                                : `${subtleWellClass} border-transparent`
+                            }`}
+                          >
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: src.color }}
+                                aria-hidden="true"
+                              />
+                              <span className={`text-[10.5px] font-display font-bold truncate ${theme.textPrimary}`}>
+                                {src.icon} {src.name}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums mt-0.5">
+                              <span className={theme.textSecondary}>{formatAmount(src.amount)}</span>
+                              <span className={theme.textMuted}>{src.sharePct}%</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="col-span-4 flex items-center justify-center min-w-0">
+                      <svg
+                        viewBox={`0 0 ${sankeyGeometry.width} ${sankeyGeometry.height}`}
+                        preserveAspectRatio="none"
+                        className="w-full h-full min-h-[210px]"
+                        role="img"
+                        aria-label="Income to category and savings cash flow diagram"
+                      >
+                        {sankeyGeometry.leftRibbons.map((ribbon) => {
+                          const dim = focusedSankeyId && focusedSankeyId !== ribbon.id;
+                          return (
+                            <path
+                              key={ribbon.id}
+                              d={ribbon.d}
+                              fill={ribbon.color}
+                              fillOpacity={dim ? 0.16 : focusedSankeyId === ribbon.id ? 0.85 : 0.52}
+                              className="transition-opacity duration-200 cursor-pointer"
+                              onClick={() => {
+                                playQuickChip();
+                                setFocusedSankeyId((prev) => (prev === ribbon.id ? null : ribbon.id));
+                              }}
+                            />
+                          );
+                        })}
+
+                        {sankeyGeometry.rightRibbons.map((ribbon) => {
+                          const dim = focusedSankeyId && focusedSankeyId !== ribbon.id;
+                          return (
+                            <path
+                              key={ribbon.id}
+                              d={ribbon.d}
+                              fill={ribbon.color}
+                              fillOpacity={dim ? 0.16 : focusedSankeyId === ribbon.id ? 0.88 : 0.55}
+                              className="transition-opacity duration-200 cursor-pointer"
+                              onClick={() => {
+                                playQuickChip();
+                                setFocusedSankeyId((prev) => (prev === ribbon.id ? null : ribbon.id));
+                              }}
+                            />
+                          );
+                        })}
+
+                        <rect
+                          x={sankeyGeometry.midX - 5}
+                          y={sankeyGeometry.padY}
+                          width="10"
+                          height={sankeyGeometry.usableH}
+                          rx="5"
+                          fill={theme.accentHex}
+                          stroke={theme.outlineHex}
+                          strokeWidth="1.5"
+                        />
+                      </svg>
+                    </div>
+
+                    <div className="col-span-4 flex flex-col justify-between py-1 gap-1.5 min-w-0">
+                      {sankey.targets.map((tgt) => {
+                        const isFocused = focusedSankeyId === tgt.id;
+                        return (
+                          <button
+                            key={tgt.id}
+                            type="button"
+                            onClick={() => {
+                              playQuickChip();
+                              setFocusedSankeyId((prev) => (prev === tgt.id ? null : tgt.id));
+                            }}
+                            className={`px-2 py-1.5 rounded-xl text-left border transition-all min-w-0 tactile-press ${
+                              isFocused
+                                ? `${theme.cardElevated} ${theme.cardSelectedBorder}`
+                                : `${subtleWellClass} border-transparent`
+                            }`}
+                          >
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: tgt.color }}
+                                aria-hidden="true"
+                              />
+                              <span className={`text-[10.5px] font-display font-bold truncate ${tgt.isSavings ? theme.incomeText : theme.textPrimary}`}>
+                                {tgt.icon} {tgt.name}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums mt-0.5">
+                              <span className={tgt.isSavings ? theme.incomeText : theme.textSecondary}>
+                                {formatAmount(tgt.amount)}
+                              </span>
+                              <span className={theme.textMuted}>{tgt.sharePct}%</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* Weekday Rhythm */}
-              <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
-                <div className="flex items-center justify-between gap-2">
+              {/* Recurring & Subscriptions */}
+              <div className={`p-4 rounded-3xl space-y-2.5 xl:col-span-6 ${theme.card}`}>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
-                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Weekday Rhythm</h4>
-                    <p className={`text-[11px] font-semibold ${theme.textMuted}`}>Tap a day to inspect</p>
+                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Recurring &amp; Subscriptions</h4>
+                    <p className={`text-[11px] font-semibold ${theme.textMuted}`}>
+                      Detected repeating payments
+                    </p>
                   </div>
-                  {analyticsData.weekendVsWeekday?.weekendRatio !== null && (
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold border ${theme.transferBadge} ${theme.badgeBorder}`}>
-                      Wknd {analyticsData.weekendVsWeekday.weekendRatio}×
+                  {recurring.count > 0 && (
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold tabular-nums border ${theme.badgeBorder} ${theme.accentBadge}`}>
+                      ~{formatAmount(recurring.monthlyCommittedTotal)}/mo
                     </span>
                   )}
                 </div>
 
-                <div className="grid grid-cols-7 gap-1.5 pt-1 items-end h-28">
-                  {analyticsData.dowBreakdown.map((day) => {
-                    const isPeak = analyticsData.peakDow?.dayNum === day.dayNum && day.amount > 0;
-                    const isSelected = activeWeekday?.dayNum === day.dayNum;
-                    const barHeight = day.amount > 0 ? Math.max(16, day.pctOfMax) : 0;
-
-                    return (
-                      <button
-                        key={day.dayNum}
-                        type="button"
-                        aria-pressed={isSelected}
-                        aria-label={`${day.label}: ${formatAmount(day.amount)} (${day.sharePct}%)`}
-                        onClick={() => {
-                          playQuickChip();
-                          setSelectedWeekday(day.dayNum);
-                        }}
-                        className="flex flex-col items-center justify-end h-full gap-1.5 min-w-0 cursor-pointer"
+                {recurring.count === 0 ? (
+                  <div className={`p-3.5 rounded-2xl text-center space-y-1 ${subtleWellClass}`}>
+                    <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>No recurring bills spotted yet</p>
+                    <p className={`text-[11px] font-medium leading-relaxed ${theme.textMuted}`}>
+                      Repeat payments logged with consistent notes (like Spotify, Rent, Gym) across 2+ cycles appear here automatically.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {recurring.items.map((item) => (
+                      <div
+                        key={item.key}
+                        className={`p-2.5 rounded-2xl flex items-center justify-between gap-2 min-w-0 ${subtleWellClass}`}
                       >
-                        <span
-                          className={`h-3 flex items-center text-[9.5px] font-display font-bold tabular-nums leading-none ${
-                            isSelected ? theme.textAccent : theme.textMuted
-                          }`}
-                        >
-                          {day.amount > 0 ? formatCompactNumber(day.amount) : ''}
-                        </span>
-
-                        <div
-                          className={`w-full max-w-[24px] flex-1 rounded-full p-0.5 flex items-end overflow-hidden transition-all ${
-                            isSelected ? theme.eqTrackSelected : subtleWellClass
-                          }`}
-                        >
-                          {barHeight > 0 && (
-                            <div
-                              style={{ height: `${barHeight}%` }}
-                              className={`w-full rounded-full transition-all duration-300 spring-ease ${
-                                isSelected
-                                  ? theme.eqBarSelected
-                                  : isPeak
-                                  ? theme.expenseBar
-                                  : theme.eqBarNormal
-                              }`}
-                            />
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`w-8 h-8 rounded-2xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}
+                            style={{ backgroundColor: item.color }}
+                          >
+                            {item.icon}
+                          </span>
+                          <div className="min-w-0">
+                            <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>{item.name}</p>
+                            <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-semibold mt-0.5">
+                              <span className={`px-1.5 py-0.5 rounded-full ${theme.infoSoft}`}>
+                                {item.cadence} · {item.occurrences}×
+                              </span>
+                              <span className={theme.textMuted}>
+                                Next ~{item.nextDateLabel}
+                                {item.daysUntil >= 0 && item.daysUntil <= 7 ? ` (in ${item.daysUntil}d)` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 tabular-nums">
+                          <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>
+                            {formatAmount(item.lastAmount)}
+                          </p>
+                          {item.cadence !== 'Monthly' && (
+                            <p className={`text-[10px] font-semibold ${theme.textMuted}`}>
+                              ~{formatAmount(item.monthlyEquivalent)}/mo
+                            </p>
                           )}
                         </div>
-
-                        <span
-                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-display font-bold leading-none transition-colors border ${
-                            isSelected ? `${theme.accentBadge} ${theme.badgeBorder}` : `border-transparent ${theme.textSecondary}`
-                          }`}
-                        >
-                          {day.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="space-y-1.5">
-                  {activeWeekday && (
-                    <div className={`px-3 py-2 rounded-2xl flex items-center justify-between text-[11px] font-semibold ${subtleWellClass}`}>
-                      <span className={`font-display font-bold ${theme.textPrimary}`}>
-                        {activeWeekday.label}:{' '}
-                        <span className={theme.textAccent}>{formatAmount(Math.round(activeWeekday.amount))}</span>
-                      </span>
-                      <span className={`tabular-nums ${theme.textSecondary}`}>
-                        {activeWeekday.sharePct}% of total spend
-                      </span>
-                    </div>
-                  )}
-                  <div className={`px-1 flex items-center justify-between text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
-                    <span>Mon–Fri avg: {formatAmount(analyticsData.weekendVsWeekday.weekdayDailyAvg)}/d</span>
-                    <span>Sat–Sun avg: {formatAmount(analyticsData.weekendVsWeekday.weekendDailyAvg)}/d</span>
+                      </div>
+                    ))}
                   </div>
-                </div>
+                )}
               </div>
 
-              {/* Time Windows & Ticket Distribution */}
-              <div className="space-y-3">
-                <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
-                  <div className="flex items-center justify-between">
-                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Time-of-Day Rhythm</h4>
-                    <span className={`text-[11px] font-semibold ${theme.textMuted}`}>Tap window to inspect</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {analyticsData.timeOfDayBreakdown.map((slot) => {
-                      const isSelected = activeTimeSlot?.id === slot.id;
-                      const barWidthPct = slot.amount > 0 ? Math.max(8, Math.round((slot.amount / maxTimeSlotAmount) * 100)) : 0;
-
-                      return (
-                        <button
-                          key={slot.id}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => {
-                            playQuickChip();
-                            setSelectedTimeSlotId(slot.id);
-                          }}
-                          className={`min-w-0 p-2.5 rounded-2xl space-y-2 text-left transition-all tactile-press ${
-                            isSelected ? `${theme.cardElevated} ${theme.cardSelectedBorder}` : subtleWellClass
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={`w-7 h-7 rounded-2xl flex items-center justify-center text-xs shrink-0 ${theme.iconBadge}`}
-                                style={{ backgroundColor: slot.color }}
-                              >
-                                {slot.icon}
-                              </span>
-                              <div className="min-w-0">
-                                <p className={`text-[11px] font-display font-bold truncate ${theme.textPrimary}`}>{slot.label}</p>
-                                <p className={`text-[10px] font-semibold ${theme.textMuted}`}>{slot.sub}</p>
-                              </div>
-                            </div>
-                            <div className="text-right shrink-0 tabular-nums">
-                              <p className={`text-[11px] font-display font-bold ${theme.textAccent}`}>{slot.pct}%</p>
-                              <p className={`text-[10px] font-semibold ${theme.textMuted}`}>
-                                {formatAmount(Math.round(slot.amount))}
-                              </p>
-                            </div>
+              {/* Account Cashflow, Income Sources & Splits */}
+              <div className="space-y-3 xl:col-span-6">
+                {analyticsData.walletCashflow?.length > 0 && (
+                  <div className={`p-4 rounded-3xl space-y-2.5 ${theme.card}`}>
+                    <div className="flex items-center justify-between">
+                      <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Account Cashflow</h4>
+                      <span className={`text-[11px] font-semibold ${theme.textMuted}`}>Inflow vs Outflow</span>
+                    </div>
+                    <div className="space-y-2.5">
+                      {analyticsData.walletCashflow.map((account) => (
+                        <div key={account.id} className={`p-2.5 rounded-2xl space-y-1.5 ${subtleWellClass}`}>
+                          <div className="flex items-center justify-between text-xs tabular-nums gap-2">
+                            <span className={`font-display font-bold truncate ${theme.textPrimary}`}>
+                              {account.icon} {account.name}
+                            </span>
+                            <span
+                              className={`font-display font-bold shrink-0 ${
+                                account.net >= 0 ? theme.incomeText : theme.expenseText
+                              }`}
+                            >
+                              {account.net >= 0 ? '+' : '-'}
+                              {formatAmount(Math.abs(account.net))}
+                            </span>
                           </div>
-                          <div className={`w-full h-1.5 rounded-full overflow-hidden ${theme.trackBg}`}>
+                          <div className={`w-full h-2 rounded-full overflow-hidden ${theme.trackBg}`}>
                             <div
-                              className="h-full rounded-full transition-all duration-500 spring-ease"
-                              style={{ width: `${barWidthPct}%`, backgroundColor: slot.color }}
+                              className="h-full rounded-full"
+                              style={{ width: `${Math.max(4, account.expenseSharePct)}%`, backgroundColor: account.color }}
                             />
                           </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className={`p-4 rounded-3xl space-y-2.5 ${theme.card}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Spend Tiers</h4>
-                    <span className={`text-[11px] font-semibold tabular-nums ${theme.textMuted}`}>
-                      Top 20% share: {analyticsData.paretoTop20PctShare}%
-                    </span>
-                  </div>
-
-                  {tierTotalAmount > 0 && (
-                    <div className={`w-full h-2.5 rounded-full overflow-hidden flex p-0.5 gap-0.5 ${theme.trackBg}`}>
-                      {tierEntries
-                        .filter((tier) => tier.amount > 0)
-                        .map((tier) => (
-                          <div
-                            key={tier.label}
-                            className="h-full rounded-full transition-all duration-500"
-                            style={{
-                              flexGrow: Math.max(0.01, tier.amount),
-                              flexBasis: 0,
-                              minWidth: '10px',
-                              backgroundColor: tier.color
-                            }}
-                          />
-                        ))}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-3 gap-2">
-                    {tierEntries.map((tier) => {
-                      const tierTextClass = tier.label.startsWith('Micro')
-                        ? theme.incomeText
-                        : tier.label.startsWith('Mid')
-                        ? theme.transferText
-                        : theme.expenseText;
-                      const tierSharePct =
-                        tierTotalAmount > 0 ? Math.round(((Number(tier.amount) || 0) / tierTotalAmount) * 100) : 0;
-                      return (
-                        <div key={tier.label} className={`p-2.5 rounded-2xl min-w-0 text-center space-y-0.5 ${subtleWellClass}`}>
-                          <p className={`truncate text-[10px] font-display font-bold ${theme.textSecondary}`}>{tier.label}</p>
-                          <p className={`text-sm font-display font-bold tabular-nums ${theme.textPrimary}`}>
-                            {tierSharePct}%
-                          </p>
-                          <p className={`truncate text-[11px] font-display font-bold tabular-nums ${tierTextClass}`}>
-                            {formatAmount(Math.round(tier.amount))}
-                          </p>
+                          <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
+                            <span className={theme.incomeText}>In +{formatAmount(account.inflow, { signed: false })}</span>
+                            <span className={theme.expenseText}>Out -{formatAmount(account.outflow, { signed: false })}</span>
+                            {account.transferNet !== 0 && (
+                              <span className={theme.transferText}>
+                                ⇄ {account.transferNet > 0 ? '+' : '-'}
+                                {formatAmount(Math.abs(account.transferNet), { signed: false })}
+                              </span>
+                            )}
+                            <span>{account.expenseSharePct}% share</span>
+                          </div>
                         </div>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
+
+                {(analyticsData.incomeBreakdown?.length > 0 || hasSplitLedgerActivity || analyticsData.transferVolume > 0) && (
+                  <div className={`p-4 rounded-3xl space-y-3 ${theme.card}`}>
+                    {analyticsData.incomeBreakdown?.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Income Sources</h4>
+                          <span className={`text-xs font-display font-bold tabular-nums ${theme.incomeText}`}>
+                            +{formatAmount(analyticsData.totalIncome, { signed: false })}
+                          </span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {analyticsData.incomeBreakdown.map((inc) => (
+                            <div key={inc.id} className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                              <span className={`min-w-0 font-display font-bold truncate ${theme.textPrimary}`}>
+                                {inc.icon} {inc.name}
+                              </span>
+                              <span className={`shrink-0 font-display font-bold ${theme.incomeText}`}>
+                                +{formatAmount(inc.amount, { signed: false })} ({inc.pct}%)
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {hasSplitLedgerActivity && (
+                      <div className={`${analyticsData.incomeBreakdown?.length > 0 ? `pt-2.5 border-t border-dashed ${theme.divider}` : ''} space-y-1.5`}>
+                        <div className="flex items-center justify-between text-xs">
+                          <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>🤝 Split Recovery</h4>
+                          <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
+                            {splitRecoveryPct}% recovered
+                          </span>
+                        </div>
+                        <div className={`w-full h-2.5 rounded-full overflow-hidden p-0.5 ${theme.trackBg}`}>
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${theme.incomeBar}`}
+                            style={{ width: `${Math.max(4, splitRecoveryPct)}%` }}
+                          />
+                        </div>
+                        <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] font-semibold tabular-nums ${theme.textMuted}`}>
+                          <span>Created: {formatAmount(analyticsData.owedCreatedInPeriod)}</span>
+                          <span className={theme.incomeText}>Settled: +{formatAmount(analyticsData.totalSettledInPeriod, { signed: false })}</span>
+                          <span className={theme.transferText}>Pending: {formatAmount(activeCurrencyPendingOwed)}</span>
+                        </div>
+                        {activeCurrencyPersonSplits.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {activeCurrencyPersonSplits.slice(0, 6).map((person) => (
+                              <span
+                                key={person.key}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-display font-bold tabular-nums border ${theme.transferBadge} ${theme.badgeBorder}`}
+                              >
+                                {person.name} · {formatAmount(person.activePending)}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {analyticsData.transferVolume > 0 && (
+                      <div className={`pt-2 border-t border-dashed flex items-center justify-between gap-2 text-[11px] font-semibold ${theme.divider}`}>
+                        <span className={theme.textMuted}>Internal Transfers ({analyticsData.transferCount})</span>
+                        <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
+                          ⇄ {formatAmount(analyticsData.transferVolume)}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
