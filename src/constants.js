@@ -10,7 +10,7 @@ export {
 } from './themes.js';
 
 export const SHARED_ICLOUD_SHORTCUT_URL =
-  'https://www.icloud.com/shortcuts/dbde4b0b294c4fbca2ba72264897c13a';
+  'https://www.icloud.com/shortcuts/0fc40c9a95954d928bb3c4fffbbd0262';
 
 export const ACCOUNT_TYPES = ['UPI / Wallet', 'Cash', 'Bank', 'Card', 'Savings'];
 
