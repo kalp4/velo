@@ -42,6 +42,7 @@ export function SettingsTab({
   onInstallShortcut,
   settings,
   onRegenerateToken,
+  isRotatingToken = false,
   categories,
   currentMonthSpendByCat,
   currencySymbol,
@@ -51,6 +52,8 @@ export function SettingsTab({
   pendingDeleteId,
   session,
   isSyncing,
+  pendingSyncCount = 0,
+  pendingSignOutConfirm = false,
   onSync,
   onSignOut
 }) {
@@ -81,7 +84,9 @@ export function SettingsTab({
           onClick={onSignOut}
           className={`px-3 py-1.5 rounded-full text-xs font-display font-bold tactile-press ${theme.dangerBtn}`}
         >
-          Sign Out
+          {pendingSignOutConfirm && pendingSyncCount > 0
+            ? `Sign Out (${pendingSyncCount} unsynced)`
+            : 'Sign Out'}
         </button>
       </div>
     </div>
@@ -290,12 +295,15 @@ export function SettingsTab({
               </button>
               <button
                 type="button"
+                disabled={isRotatingToken}
                 onClick={onRegenerateToken}
                 aria-label="Regenerate Shortcut Security Token"
-                className={`w-9 h-9 rounded-full text-xs font-display font-bold flex items-center justify-center shrink-0 tactile-press ${theme.pillIdle}`}
+                className={`w-9 h-9 rounded-full text-xs font-display font-bold flex items-center justify-center shrink-0 tactile-press ${theme.pillIdle} ${
+                  isRotatingToken ? 'opacity-65 cursor-wait' : ''
+                }`}
                 title="Regenerate Token"
               >
-                ↻
+                <span className={isRotatingToken ? 'inline-block animate-spin' : ''}>↻</span>
               </button>
               </div>
             </div>

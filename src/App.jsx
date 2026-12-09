@@ -2,14 +2,30 @@ import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMem
 import { supabase } from './supabaseClient';
 import {
   applyChanges,
+  getCachedRpcCapability,
   insertTransactionSorted,
+  isMissingRpcError,
   newEntryId,
-  sendQueuedEntry,
+  resetRpcCapabilityCache,
+  sendOutboxOp,
+  setCachedRpcCapability,
   sortTransactionsDesc,
-  walletChanges,
-  withPendingEntries,
-  writeTransactionChange
+  walletChanges
 } from './ledger';
+import {
+  applyOutboxOverlay,
+  compactOutboxOps,
+  computeNextBackoffMs,
+  createOutboxOp,
+  getOutboxOpToken,
+  getPendingEntitySets,
+  getSoonestPendingWakeupMs,
+  isPermanentSyncError,
+  pickNextReadyOp,
+  readUserOutbox,
+  reconcileCachedWorkspace,
+  writeUserOutbox
+} from './outbox';
 import {
   CUSTOM_THEMES_KEY,
   DEFAULT_ACCOUNTS_TEMPLATE,
@@ -22,6 +38,9 @@ import {
   SHARED_ICLOUD_SHORTCUT_URL,
   SOUND_KEY,
   SURFACE_STYLE_KEY,
+  SYNC_CHANNEL_NAME,
+  SYNC_OUTBOX_KEY,
+  SYNC_WATERMARK_KEY_PREFIX,
   THEME_KEY,
   THEME_MODE_KEY,
   THEME_UPDATED_AT_KEY
@@ -111,10 +130,15 @@ const CategoryModal = lazy(() => import('./components/Modals').then((m) => ({ de
 const TransactionModal = lazy(() => import('./components/Modals').then((m) => ({ default: m.TransactionModal })));
 const StatementModal = lazy(() => import('./components/StatementModal').then((m) => ({ default: m.StatementModal })));
 
-const FOCUS_REFETCH_COOLDOWN_MS = 60000;
+const FOCUS_REFETCH_COOLDOWN_MS = 180000;
+const FULL_SYNC_INTERVAL_MS = 30 * 60000;
+const AUTH_USER_REFRESH_COOLDOWN_MS = 15 * 60000;
 const SW_UPDATE_COOLDOWN_MS = 15000;
+const COLD_BOOT_PAGE_SIZE = 400;
+const WARM_HEAD_SIZE = 250;
 const TX_PAGE_SIZE = 1000;
 const TX_MAX_ROWS = 25000;
+const UNDO_SYNC_DELAY_MS = 4200;
 const ACTIVITY_PAGE_STEP = 80;
 const MAX_QUICK_ADD_AMOUNT = 99999999.99;
 const DEFAULT_SPLIT_CONFIG = {
@@ -164,6 +188,39 @@ function buildIsoTimestampForDate(dateStr, referenceIso = null) {
   const [year, month, day] = dateStr.split('-').map(Number);
   if (!year || !month || !day) return new Date().toISOString();
   return new Date(year, month - 1, day, validRef.getHours(), validRef.getMinutes(), validRef.getSeconds(), 0).toISOString();
+}
+
+function mergeTransactionsHeadWithOlder(headTxs, existingTxs) {
+  const head = Array.isArray(headTxs) ? headTxs : [];
+  const existing = Array.isArray(existingTxs) ? existingTxs : [];
+  if (existing.length === 0) return sortTransactionsDesc(head);
+
+  const headIds = new Set(head.map((tx) => tx?.id).filter(Boolean));
+  let oldestHeadTs = Infinity;
+  for (const tx of head) {
+    const ts = tx?.created_at ? Date.parse(tx.created_at) : NaN;
+    if (Number.isFinite(ts) && ts < oldestHeadTs) oldestHeadTs = ts;
+  }
+
+  const keptOlder = [];
+  for (const tx of existing) {
+    if (!tx?.id || headIds.has(tx.id) || tx.pendingSync) continue;
+    const ts = tx?.created_at ? Date.parse(tx.created_at) : NaN;
+    if (head.length === 0 || !Number.isFinite(oldestHeadTs) || (Number.isFinite(ts) && ts < oldestHeadTs)) {
+      keptOlder.push(tx);
+    }
+  }
+  return sortTransactionsDesc([...head, ...keptOlder]);
+}
+
+function readSyncWatermark(uid) {
+  if (!uid) return '';
+  try { return localStorage.getItem(`${SYNC_WATERMARK_KEY_PREFIX}${uid}`) || ''; } catch { return ''; }
+}
+
+function writeSyncWatermark(uid, digestObj) {
+  if (!uid || !digestObj) return;
+  try { localStorage.setItem(`${SYNC_WATERMARK_KEY_PREFIX}${uid}`, JSON.stringify(digestObj)); } catch {}
 }
 
 function mergeSavedProfileList(profiles, user) {
@@ -218,6 +275,15 @@ class ErrorBoundary extends React.Component {
   }
 }
 
+let isSafeToReloadForSw = () => true;
+let swReloadWaiter = null;
+
+function notifySwReloadReady() {
+  if (typeof swReloadWaiter === 'function' && isSafeToReloadForSw()) {
+    swReloadWaiter();
+  }
+}
+
 function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, loginError, setLoginError }) {
   const userId = session?.user?.id;
   const cachedWorkspace = useMemo(() => {
@@ -235,61 +301,74 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     }
   });
 
-  const readOfflineQueue = useCallback(() => {
+  const [outbox, setOutboxState] = useState(() => {
     try {
-      const raw = localStorage.getItem(OFFLINE_QUEUE_KEY);
-      if (!raw) return [];
-      const entries = JSON.parse(raw);
-      if (Array.isArray(entries)) return entries;
-      localStorage.removeItem(OFFLINE_QUEUE_KEY);
-      return [];
-    } catch {
-      try { localStorage.removeItem(OFFLINE_QUEUE_KEY); } catch {}
-      return [];
-    }
-  }, []);
-
-  const [offlineQueue, setOfflineQueueState] = useState(() => {
-    try {
-      return readOfflineQueue().filter((item) => item?.payload?.user_id === userId);
+      return readUserOutbox(userId);
     } catch {
       return [];
     }
   });
-  const queueRef = useRef(offlineQueue);
+  const outboxRef = useRef(outbox);
+  outboxRef.current = outbox;
 
-  const mutateOfflineQueue = useCallback(
-    (transform) => {
-      const allEntries = readOfflineQueue();
-      const nextUserEntries = transform(allEntries.filter((item) => item?.payload?.user_id === userId));
-      const otherUserEntries = allEntries.filter((item) => item?.payload?.user_id !== userId);
-      // Persist queue updates prior to UI acknowledgement or network dispatch.
-      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify([...otherUserEntries, ...nextUserEntries]));
-      queueRef.current = nextUserEntries;
-      setOfflineQueueState(nextUserEntries);
-      return nextUserEntries;
-    },
-    [readOfflineQueue, userId]
-  );
-
-  const activeSyncItemRef = useRef(null);
-  const resolvedTempIdsRef = useRef(new Map());
+  const outboxActiveOpIdRef = useRef(null);
+  const outboxWakeTimerRef = useRef(null);
   const syncInFlightRef = useRef(false);
-  const flushingQueueRef = useRef(null);
+  const flushingOutboxRef = useRef(null);
+  const backfillInFlightRef = useRef(false);
   const dataVersionRef = useRef(0);
+  const committedEpochRef = useRef(0);
   const hasServerSyncRef = useRef(false);
   const mountedRef = useRef(true);
-  const mutationLockRef = useRef(false);
   const isSubmittingTxRef = useRef(false);
   const seedingDoneRef = useRef(false);
   const lastFetchAtRef = useRef(0);
+  const lastFullSyncAtRef = useRef(0);
+  const lastAuthCheckAtRef = useRef(0);
   const lastKnownDateRef = useRef(getTodayDateString());
   const copiedTimerRef = useRef(null);
+  const signOutConfirmTimerRef = useRef(null);
+  const tabIdRef = useRef(newEntryId());
+  const syncChannelRef = useRef(null);
+  const serverTxsRef = useRef(
+    Array.isArray(cachedWorkspace?.transactions)
+      ? cachedWorkspace.transactions.filter((tx) => !tx?.pendingSync && !String(tx?.id || '').startsWith('temp-'))
+      : []
+  );
+  const serverTxCountRef = useRef(serverTxsRef.current.length);
+  const serverWalletsRef = useRef(Array.isArray(cachedWorkspace?.wallets) ? cachedWorkspace.wallets : []);
 
-  const [isMutating, setIsMutating] = useState(false);
+  const [isRotatingToken, setIsRotatingToken] = useState(false);
+  const [pendingSignOutConfirm, setPendingSignOutConfirm] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [dbError, setDbError] = useState('');
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+
+  const broadcastSyncEvent = useCallback(
+    (type, extra = {}) => {
+      try {
+        syncChannelRef.current?.postMessage({
+          type,
+          userId,
+          senderId: tabIdRef.current,
+          ts: Date.now(),
+          ...extra
+        });
+      } catch {}
+    },
+    [userId]
+  );
+
+  const mutateOutbox = useCallback(
+    (transform) => {
+      const nextUserOps = transform(readUserOutbox(userId));
+      writeUserOutbox(userId, nextUserOps);
+      outboxRef.current = nextUserOps;
+      setOutboxState(nextUserOps);
+      return nextUserOps;
+    },
+    [userId]
+  );
 
   const [customThemes, setCustomThemes] = useState(() => loadCustomThemes());
   const [initialThemePrefs] = useState(() => loadInitialThemePreferences(customThemes));
@@ -372,14 +451,17 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     updatedAt: themeUpdatedAtRef.current
   };
 
+  const scheduleCloudThemePushRef = useRef(null);
+
   const pushThemePrefsNow = useCallback(
-    async (overrideSnapshot = null) => {
+    async (overrideSnapshot = null, { queueOnFailure = true } = {}) => {
       if (!userId) return false;
+      const snapshot = overrideSnapshot || themeSnapshotRef.current;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         if (mountedRef.current) setThemeSyncStatus('offline');
+        if (queueOnFailure) scheduleCloudThemePushRef.current?.(snapshot, { immediateQueue: true });
         return false;
       }
-      const snapshot = overrideSnapshot || themeSnapshotRef.current;
       const payload = buildCloudThemePayload(snapshot);
       if (mountedRef.current) setThemeSyncStatus('syncing');
       try {
@@ -396,16 +478,20 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         if (authRes?.error) throw authRes.error;
         if (mountedRef.current) setThemeSyncStatus('synced');
         return true;
-      } catch {
+      } catch (err) {
+        if (queueOnFailure) {
+          scheduleCloudThemePushRef.current?.(snapshot, { immediateQueue: true });
+          return false;
+        }
         if (mountedRef.current) setThemeSyncStatus('local');
-        return false;
+        throw err;
       }
     },
     [userId]
   );
 
   const scheduleCloudThemePush = useCallback(
-    (partialOverride = {}) => {
+    (partialOverride = {}, { immediateQueue = false } = {}) => {
       const nowIso = partialOverride.updatedAt || new Date().toISOString();
       themeUpdatedAtRef.current = nowIso;
       try { localStorage.setItem(THEME_UPDATED_AT_KEY, nowIso); } catch {}
@@ -416,18 +502,39 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       };
       themeSnapshotRef.current = nextSnapshot;
       if (!userId) return;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        setThemeSyncStatus('offline');
+
+      const enqueueThemeOp = () => {
+        const op = createOutboxOp({
+          userId,
+          action: 'sync_theme_prefs',
+          entityId: 'theme_prefs',
+          snapshot: nextSnapshot
+        });
+        mutateOutbox((ops) => compactOutboxOps(ops, op, { activeOpId: outboxActiveOpIdRef.current }));
+        broadcastSyncEvent('outbox_updated');
+        if (typeof navigator !== 'undefined' && navigator.onLine) {
+          setThemeSyncStatus('syncing');
+          clearTimeout(outboxWakeTimerRef.current);
+          outboxWakeTimerRef.current = setTimeout(() => {
+            flushOutboxRef.current?.();
+          }, 0);
+        } else {
+          setThemeSyncStatus('offline');
+        }
+      };
+
+      if (immediateQueue || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        clearTimeout(cloudThemeSyncTimerRef.current);
+        enqueueThemeOp();
         return;
       }
       setThemeSyncStatus('syncing');
       clearTimeout(cloudThemeSyncTimerRef.current);
-      cloudThemeSyncTimerRef.current = setTimeout(() => {
-        pushThemePrefsNow(nextSnapshot);
-      }, 850);
+      cloudThemeSyncTimerRef.current = setTimeout(enqueueThemeOp, 850);
     },
-    [userId, pushThemePrefsNow]
+    [userId, mutateOutbox, broadcastSyncEvent]
   );
+  scheduleCloudThemePushRef.current = scheduleCloudThemePush;
 
   const handleSetThemeMode = useCallback(
     (nextMode) => {
@@ -547,21 +654,16 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   const txHasToAmountColumnRef = useRef(false);
   const [fxRatesState, setFxRatesState] = useState(() => loadCachedFxRates());
 
-  const [initialLedger] = useState(() => {
-    const cachedTransactions = cachedWorkspace?.transactions || [];
-    const cachedIds = new Set(cachedTransactions.map((tx) => tx.id));
-    return withPendingEntries(
-      cachedWorkspace?.wallets || [],
-      cachedTransactions,
-      offlineQueue.filter((item) => !cachedIds.has(item.tempId))
-    );
-  });
+  const flushOutboxRef = useRef(null);
+  const [initialLedger] = useState(() =>
+    reconcileCachedWorkspace(cachedWorkspace, outbox)
+  );
   const [rawAccounts, setAccounts] = useState(initialLedger.wallets);
   const accounts = useMemo(
     () => enrichAccountsWithCurrency(rawAccounts, walletCurrencies, homeCurrency),
     [rawAccounts, walletCurrencies, homeCurrency]
   );
-  const [categories, setCategories] = useState(cachedWorkspace?.categories || []);
+  const [categories, setCategories] = useState(initialLedger.categories);
   const [transactions, setTransactions] = useState(initialLedger.transactions);
 
   const currencySnapshotRef = useRef({
@@ -602,10 +704,16 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     };
   }, []);
 
+  const scheduleCloudCurrencyPushRef = useRef(null);
+
   const pushCurrencyPrefsNow = useCallback(
-    async (overrideSnapshot = null) => {
-      if (!userId || (typeof navigator !== 'undefined' && !navigator.onLine)) return false;
+    async (overrideSnapshot = null, { queueOnFailure = true } = {}) => {
+      if (!userId) return false;
       const snap = overrideSnapshot || currencySnapshotRef.current;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (queueOnFailure) scheduleCloudCurrencyPushRef.current?.(snap, { immediateQueue: true });
+        return false;
+      }
       const payload = buildCloudCurrencyPayload(snap);
       try {
         const tasks = [supabase.auth.updateUser({ data: { velo_currency_prefs: payload } })];
@@ -615,16 +723,21 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           );
         }
         const [authRes] = await Promise.all(tasks);
-        return !authRes?.error;
-      } catch {
-        return false;
+        if (authRes?.error) throw authRes.error;
+        return true;
+      } catch (err) {
+        if (queueOnFailure) {
+          scheduleCloudCurrencyPushRef.current?.(snap, { immediateQueue: true });
+          return false;
+        }
+        throw err;
       }
     },
     [userId]
   );
 
   const scheduleCloudCurrencyPush = useCallback(
-    (partialOverride = {}) => {
+    (partialOverride = {}, { immediateQueue = false } = {}) => {
       const nowIso = partialOverride.updatedAt || new Date().toISOString();
       currencyUpdatedAtRef.current = nowIso;
       const nextSnapshot = {
@@ -634,14 +747,36 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       };
       currencySnapshotRef.current = nextSnapshot;
       saveCurrencyPrefs(nextSnapshot);
-      if (!userId || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+      if (!userId) return;
+
+      const enqueueCurrOp = () => {
+        const op = createOutboxOp({
+          userId,
+          action: 'sync_currency_prefs',
+          entityId: 'currency_prefs',
+          snapshot: nextSnapshot
+        });
+        mutateOutbox((ops) => compactOutboxOps(ops, op, { activeOpId: outboxActiveOpIdRef.current }));
+        broadcastSyncEvent('outbox_updated');
+        if (typeof navigator !== 'undefined' && navigator.onLine) {
+          clearTimeout(outboxWakeTimerRef.current);
+          outboxWakeTimerRef.current = setTimeout(() => {
+            flushOutboxRef.current?.();
+          }, 0);
+        }
+      };
+
+      if (immediateQueue || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        clearTimeout(cloudCurrencySyncTimerRef.current);
+        enqueueCurrOp();
+        return;
+      }
       clearTimeout(cloudCurrencySyncTimerRef.current);
-      cloudCurrencySyncTimerRef.current = setTimeout(() => {
-        pushCurrencyPrefsNow(nextSnapshot);
-      }, 650);
+      cloudCurrencySyncTimerRef.current = setTimeout(enqueueCurrOp, 650);
     },
-    [userId, pushCurrencyPrefsNow]
+    [userId, mutateOutbox, broadcastSyncEvent]
   );
+  scheduleCloudCurrencyPushRef.current = scheduleCloudCurrencyPush;
 
   const handleChangeHomeCurrency = useCallback(
     (nextCode) => {
@@ -699,6 +834,37 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const deleteTimerRef = useRef(null);
   const [copiedField, setCopiedField] = useState('');
+  const latestSnapshotRef = useRef(null);
+  const sessionUserRef = useRef(session?.user || null);
+  sessionUserRef.current = session?.user || null;
+  const activeAccountsRef = useRef(accounts);
+  activeAccountsRef.current = accounts;
+  const activeCategoriesRef = useRef(categories);
+  activeCategoriesRef.current = categories;
+  const activeTransactionsRef = useRef(transactions);
+  activeTransactionsRef.current = transactions;
+  const hasOpenModalRef = useRef(false);
+  hasOpenModalRef.current = Boolean(
+    accountDraft || categoryDraft || editingTransaction || statementDraft || isRotatingToken
+  );
+
+  useEffect(() => {
+    isSafeToReloadForSw = () => {
+      if (hasOpenModalRef.current || isSubmittingTxRef.current || outboxActiveOpIdRef.current !== null) return false;
+      const activeTag = typeof document !== 'undefined' ? document.activeElement?.tagName : '';
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return false;
+      return true;
+    };
+    return () => {
+      isSafeToReloadForSw = () => true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!accountDraft && !categoryDraft && !editingTransaction && !statementDraft && !isRotatingToken) {
+      notifySwReloadReady();
+    }
+  }, [accountDraft, categoryDraft, editingTransaction, statementDraft, isRotatingToken]);
 
   const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -745,45 +911,97 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         currencyUpdatedAtRef.current = nextPrefs.updatedAt || '';
         return;
       }
-      if (event.key !== OFFLINE_QUEUE_KEY) return;
+      if (event.key !== SYNC_OUTBOX_KEY && event.key !== OFFLINE_QUEUE_KEY) return;
       try {
-        queueRef.current = readOfflineQueue().filter((item) => item?.payload?.user_id === userId);
-        setOfflineQueueState(queueRef.current);
+        const nextOps = readUserOutbox(userId);
+        outboxRef.current = nextOps;
+        setOutboxState(nextOps);
       } catch {}
     };
+
+    const syncFromSiblingTab = () => {
+      if (!userId || !mountedRef.current) return;
+      const nextOps = readUserOutbox(userId);
+      outboxRef.current = nextOps;
+      setOutboxState(nextOps);
+      const hot = readHotCachedWorkspace();
+      if (hot?.userId === userId && Array.isArray(hot.transactions)) {
+        const reconciled = reconcileCachedWorkspace(hot, nextOps);
+        setAccounts(reconciled.wallets);
+        if (Array.isArray(reconciled.categories)) setCategories(reconciled.categories);
+        if (hot.settings) setSettings(hot.settings);
+        setTransactions(reconciled.transactions);
+      }
+    };
+
+    let channel = null;
+    if (typeof BroadcastChannel !== 'undefined' && userId) {
+      try {
+        channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+        syncChannelRef.current = channel;
+        channel.onmessage = (event) => {
+          const msg = event?.data;
+          if (!msg || msg.userId !== userId || msg.senderId === tabIdRef.current) return;
+          if (msg.type === 'outbox_updated' || msg.type === 'workspace_synced') {
+            syncFromSiblingTab();
+          }
+        };
+      } catch {
+        syncChannelRef.current = null;
+      }
+    }
+
     window.addEventListener('storage', handleStorageSync);
     return () => {
       mountedRef.current = false;
       window.removeEventListener('storage', handleStorageSync);
+      if (channel) {
+        try { channel.close(); } catch {}
+        if (syncChannelRef.current === channel) syncChannelRef.current = null;
+      }
       clearTimeout(toastTimerRef.current);
       clearTimeout(amountAnimTimerRef.current);
       clearTimeout(dockTimerRef.current);
       clearTimeout(deleteTimerRef.current);
       clearTimeout(copiedTimerRef.current);
+      clearTimeout(signOutConfirmTimerRef.current);
       clearTimeout(cloudThemeSyncTimerRef.current);
       clearTimeout(cloudCurrencySyncTimerRef.current);
+      clearTimeout(outboxWakeTimerRef.current);
     };
-  }, [readOfflineQueue, userId]);
+  }, [userId]);
 
-  // Hydrate full ledger history asynchronously from IndexedDB while keeping hot localStorage sync instant.
+  // Hydrate full ledger history asynchronously from IndexedDB while preserving any early user mutations.
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    const initialVersion = dataVersionRef.current;
     readFullWorkspaceIdb(userId).then((idbCache) => {
       if (cancelled || !mountedRef.current || !idbCache) return;
-      if (hasServerSyncRef.current || dataVersionRef.current !== initialVersion || mutationLockRef.current) return;
-      if (!Array.isArray(idbCache.transactions) || idbCache.transactions.length <= transactions.length) return;
-      const idbIds = new Set(idbCache.transactions.map((tx) => tx.id));
-      const reconciled = withPendingEntries(
-        idbCache.wallets || accounts,
-        idbCache.transactions,
-        queueRef.current.filter((item) => !idbIds.has(item.tempId))
+      if (hasServerSyncRef.current && lastFullSyncAtRef.current > 0) return;
+      if (!Array.isArray(idbCache.transactions) || idbCache.transactions.length <= activeTransactionsRef.current.length) return;
+      const liveOpsForIdb = readUserOutbox(userId);
+      const deletedTxIds = new Set(liveOpsForIdb.filter((op) => op.action === 'delete_tx').map((op) => op.txId));
+      const deletedWalletIds = new Set(liveOpsForIdb.filter((op) => op.action === 'delete_wallet').map((op) => op.walletId));
+      const filteredIdbTxs = idbCache.transactions.filter(
+        (tx) => !deletedTxIds.has(tx?.id) && !deletedWalletIds.has(tx?.wallet_id)
+      );
+      const mergedTx = mergeTransactionsHeadWithOlder(activeTransactionsRef.current, filteredIdbTxs);
+      const reconciled = reconcileCachedWorkspace(
+        {
+          ...idbCache,
+          wallets: activeAccountsRef.current.length > 0 ? activeAccountsRef.current : idbCache.wallets,
+          categories: activeCategoriesRef.current.length > 0 ? activeCategoriesRef.current : idbCache.categories,
+          transactions: mergedTx,
+          appliedOutboxTokens: outboxRef.current.map((op) => getOutboxOpToken(op))
+        },
+        readUserOutbox(userId)
       );
       setAccounts(reconciled.wallets);
-      if (Array.isArray(idbCache.categories) && idbCache.categories.length > 0) setCategories(idbCache.categories);
+      if (Array.isArray(reconciled.categories) && reconciled.categories.length > 0) setCategories(reconciled.categories);
       if (idbCache.settings) setSettings(idbCache.settings);
       setTransactions(reconciled.transactions);
+      serverTxsRef.current = reconciled.transactions.filter((tx) => !tx?.pendingSync);
+      serverTxCountRef.current = Math.max(serverTxCountRef.current, serverTxsRef.current.length);
     });
     return () => { cancelled = true; };
   }, [userId]);
@@ -797,38 +1015,59 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       settings,
       wallets: accounts,
       categories,
-      transactions
+      transactions,
+      appliedOutboxTokens: outbox.map((op) => getOutboxOpToken(op))
     };
+    latestSnapshotRef.current = snapshot;
+    let idleHandle = null;
     const persistTimer = setTimeout(() => {
       writeHotCachedWorkspace(snapshot);
-      writeFullWorkspaceIdb(snapshot);
-    }, 150);
-    return () => clearTimeout(persistTimer);
-  }, [session?.user?.id, session?.user?.email, session?.user?.user_metadata, settings, accounts, categories, transactions]);
+      if (typeof requestIdleCallback === 'function') {
+        idleHandle = requestIdleCallback(() => writeFullWorkspaceIdb(snapshot), { timeout: 1200 });
+      } else {
+        writeFullWorkspaceIdb(snapshot);
+      }
+    }, 220);
+    return () => {
+      clearTimeout(persistTimer);
+      if (idleHandle !== null && typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(idleHandle);
+      }
+    };
+  }, [session?.user?.id, session?.user?.email, session?.user?.user_metadata, settings, accounts, categories, transactions, outbox]);
+
+  // Flush hot local cache & pending debounced preference timers when tab backgrounds.
+  useEffect(() => {
+    if (!userId) return undefined;
+    const flushLocalState = () => {
+      if (latestSnapshotRef.current) writeHotCachedWorkspace(latestSnapshotRef.current);
+      if (cloudThemeSyncTimerRef.current) {
+        clearTimeout(cloudThemeSyncTimerRef.current);
+        cloudThemeSyncTimerRef.current = null;
+        scheduleCloudThemePushRef.current?.(themeSnapshotRef.current, { immediateQueue: true });
+      }
+      if (cloudCurrencySyncTimerRef.current) {
+        clearTimeout(cloudCurrencySyncTimerRef.current);
+        cloudCurrencySyncTimerRef.current = null;
+        scheduleCloudCurrencyPushRef.current?.(currencySnapshotRef.current, { immediateQueue: true });
+      }
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushLocalState();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', flushLocalState);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', flushLocalState);
+    };
+  }, [userId]);
 
   const showToast = useCallback((message, onUndo = null, durationMs = 2200) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ message: String(message), onUndo });
     toastTimerRef.current = setTimeout(() => setToast(null), onUndo ? 4000 : durationMs);
   }, []);
-
-  const runMutation = async (operation) => {
-    if (mutationLockRef.current) return false;
-    mutationLockRef.current = true;
-    dataVersionRef.current++;
-    setIsMutating(true);
-    try {
-      return await operation();
-    } catch (error) {
-      playError();
-      showToast(error?.message || 'Unable to save changes. Please retry.');
-      return false;
-    } finally {
-      mutationLockRef.current = false;
-      dataVersionRef.current++;
-      setIsMutating(false);
-    }
-  };
 
   const confirmOrRunDelete = (targetId, operation) => {
     if (pendingDeleteId !== targetId) {
@@ -842,7 +1081,11 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     }
     clearTimeout(deleteTimerRef.current);
     setPendingDeleteId(null);
-    return runMutation(operation);
+    return Promise.resolve(operation()).catch((error) => {
+      playError();
+      showToast(error?.message || 'Unable to delete item. Please retry.');
+      return false;
+    });
   };
 
   const withUserLedgerLock = useCallback(
@@ -850,88 +1093,259 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     [userId]
   );
 
-  const flushOfflineQueue = useCallback(() => {
-    if (flushingQueueRef.current) return flushingQueueRef.current;
-    if (!userId || !navigator.onLine || !queueRef.current.length) return Promise.resolve();
+  const scheduleOutboxDrain = useCallback(
+    (delayMs = 0) => {
+      clearTimeout(outboxWakeTimerRef.current);
+      if (!userId || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+      outboxWakeTimerRef.current = setTimeout(() => {
+        flushOutboxRef.current?.();
+      }, Math.max(0, delayMs));
+    },
+    [userId]
+  );
 
-    const drain = async () => {
-      const attempted = new Set();
-      const blockedAccounts = new Set();
-      let firstError;
+  const flushOutbox = useCallback(
+    ({ ignoreBackoff = false, bypassUndoBuffer = false } = {}) => {
+      if (flushingOutboxRef.current) return flushingOutboxRef.current;
+      if (!userId || (typeof navigator !== 'undefined' && !navigator.onLine)) return Promise.resolve();
+      const initialOps = readUserOutbox(userId);
+      if (initialOps.length === 0) return Promise.resolve();
 
-      while (mountedRef.current && navigator.onLine) {
-        const nextItem = readOfflineQueue().find(
-          (row) =>
-            row?.payload?.user_id === userId &&
-            row.action === 'insert_tx' &&
-            !attempted.has(row.tempId) &&
-            !walletChanges(row.payload).some(([id]) => blockedAccounts.has(id))
+      if (ignoreBackoff) {
+        mutateOutbox((ops) =>
+          ops.map((op) => ({
+            ...op,
+            nextAttemptAt: 0,
+            permanentError: false,
+            ...(bypassUndoBuffer ? { notBefore: 0 } : {})
+          }))
         );
-        if (!nextItem) break;
-
-        attempted.add(nextItem.tempId);
-        activeSyncItemRef.current = nextItem.tempId;
-        try {
-          const persisted = await sendQueuedEntry(supabase, nextItem, (checkpointed) =>
-            mutateOfflineQueue((items) => {
-              const current = items.find((item) => item.tempId === nextItem.tempId);
-              if (
-                !current ||
-                (JSON.stringify(current.payload) !== JSON.stringify(nextItem.payload) &&
-                  JSON.stringify(current.payload) !== JSON.stringify(checkpointed.payload))
-              ) {
-                throw new Error('Queued transaction was modified in another tab. Re-sync required.');
-              }
-              return items.map((item) => (item.tempId === nextItem.tempId ? checkpointed : item));
-            })
-          );
-          if (Array.isArray(nextItem.relinkSettlementIds) && nextItem.relinkSettlementIds.length > 0) {
-            try {
-              await supabase
-                .from('transactions')
-                .update({ split_parent_id: persisted.id })
-                .in('id', nextItem.relinkSettlementIds);
-            } catch {}
-          }
-          resolvedTempIdsRef.current.set(nextItem.tempId, persisted);
-          mutateOfflineQueue((items) => items.filter((item) => item.tempId !== nextItem.tempId));
-          dataVersionRef.current++;
-          setTransactions((prev) =>
-            prev.map((tx) => {
-              if (tx.id === nextItem.tempId) return persisted;
-              if (tx.split_parent_id === nextItem.tempId) return { ...tx, split_parent_id: persisted.id };
-              return tx;
-            })
-          );
-          setEditingTransaction((prev) => {
-            if (!prev) return prev;
-            if (prev.id === nextItem.tempId) return persisted;
-            if (prev.split_parent_id === nextItem.tempId) return { ...prev, split_parent_id: persisted.id };
-            return prev;
-          });
-        } catch (error) {
-          firstError ||= error;
-          const entry = queueRef.current.find((item) => item.tempId === nextItem.tempId) || nextItem;
-          if (entry?.balancesBefore || entry?.appliedWallets?.length || entry?.payload) {
-            for (const [accountId] of walletChanges(entry.payload)) blockedAccounts.add(accountId);
-          }
-        }
       }
 
-      if (firstError) throw firstError;
-    };
+      const drain = async () => {
+        const attemptedOpIds = new Set();
+        const blockedWalletIds = new Set();
+        const blockedEntityIds = new Set();
+        let firstError = null;
 
-    const syncWork = withUserLedgerLock(drain);
-    flushingQueueRef.current = syncWork.finally(() => {
-      activeSyncItemRef.current = null;
-      flushingQueueRef.current = null;
+        while (mountedRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+          const opsSnapshot = readUserOutbox(userId);
+          const nextOp = pickNextReadyOp(opsSnapshot, {
+            now: Date.now(),
+            attemptedOpIds,
+            blockedWalletIds,
+            blockedEntityIds
+          });
+          if (!nextOp) break;
+
+          attemptedOpIds.add(nextOp.opId);
+          outboxActiveOpIdRef.current = nextOp.opId;
+          try {
+            await sendOutboxOp(
+              supabase,
+              nextOp,
+              (checkpointed) =>
+                mutateOutbox((items) =>
+                  items.map((item) => (item.opId === nextOp.opId ? { ...item, ...checkpointed } : item))
+                ),
+              {
+                syncThemePrefs: (snap) => pushThemePrefsNow(snap, { queueOnFailure: false }),
+                syncCurrencyPrefs: (snap) => pushCurrencyPrefsNow(snap, { queueOnFailure: false })
+              }
+            );
+
+            const remainingOps = mutateOutbox((items) => items.filter((item) => item.opId !== nextOp.opId));
+            committedEpochRef.current += 1;
+            dataVersionRef.current += 1;
+
+            const { pendingTxIds, pendingWalletIds, pendingCategoryIds } = getPendingEntitySets(remainingOps);
+            setTransactions((prev) =>
+              prev.map((tx) => (tx.pendingSync && !pendingTxIds.has(tx.id) ? { ...tx, pendingSync: false } : tx))
+            );
+            setAccounts((prev) =>
+              prev.map((w) => (w.pendingSync && !pendingWalletIds.has(w.id) ? { ...w, pendingSync: false } : w))
+            );
+            setCategories((prev) =>
+              prev.map((c) => (c.pendingSync && !pendingCategoryIds.has(c.id) ? { ...c, pendingSync: false } : c))
+            );
+            setEditingTransaction((prev) =>
+              prev && prev.pendingSync && !pendingTxIds.has(prev.id) ? { ...prev, pendingSync: false } : prev
+            );
+
+            if (nextOp.action === 'sync_theme_prefs' && !remainingOps.some((o) => o.action === 'sync_theme_prefs')) {
+              if (mountedRef.current) setThemeSyncStatus('synced');
+            }
+            if (!remainingOps.some((o) => o.permanentError) && mountedRef.current) {
+              setDbError('');
+            }
+            broadcastSyncEvent('outbox_updated');
+          } catch (error) {
+            firstError ||= error;
+            const permanent = isPermanentSyncError(error);
+            const nextRetry = (nextOp.retryCount || 0) + 1;
+            const backoffMs = computeNextBackoffMs(nextOp.retryCount || 0);
+            mutateOutbox((items) =>
+              items.map((item) =>
+                item.opId === nextOp.opId
+                  ? {
+                      ...item,
+                      retryCount: nextRetry,
+                      nextAttemptAt: permanent ? 0 : Date.now() + backoffMs,
+                      lastError: String(error?.message || 'Sync failed'),
+                      permanentError: permanent
+                    }
+                  : item
+              )
+            );
+            if (nextOp.action === 'insert_tx') {
+              for (const [wid] of walletChanges(nextOp.payload || {})) blockedWalletIds.add(wid);
+              if (nextOp.payload?.id) blockedEntityIds.add(nextOp.payload.id);
+            } else if (nextOp.action === 'update_tx' || nextOp.action === 'delete_tx') {
+              const deltaList = nextOp.action === 'update_tx' ? nextOp.balanceDeltas : nextOp.reversalDeltas;
+              for (const [wid] of deltaList || []) blockedWalletIds.add(wid);
+              if (nextOp.txId) blockedEntityIds.add(nextOp.txId);
+            } else if (nextOp.action === 'patch_tx_shares') {
+              for (const u of nextOp.updates || []) if (u?.txId) blockedEntityIds.add(u.txId);
+            } else if (nextOp.action === 'upsert_wallet' || nextOp.action === 'delete_wallet') {
+              blockedWalletIds.add(nextOp.walletId);
+              blockedEntityIds.add(nextOp.walletId);
+            } else if (nextOp.action === 'upsert_category' || nextOp.action === 'delete_category') {
+              blockedEntityIds.add(nextOp.categoryId);
+            }
+            if (permanent && mountedRef.current) {
+              setDbError(String(error?.message || 'Unable to sync pending change'));
+            }
+          } finally {
+            outboxActiveOpIdRef.current = null;
+          }
+        }
+
+        const leftover = readUserOutbox(userId);
+        const wakeupMs = getSoonestPendingWakeupMs(leftover);
+        if (wakeupMs !== null && mountedRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+          scheduleOutboxDrain(wakeupMs);
+        }
+
+        if (firstError) throw firstError;
+      };
+
+      const syncWork = withUserLedgerLock(drain);
+      flushingOutboxRef.current = syncWork.finally(() => {
+        outboxActiveOpIdRef.current = null;
+        flushingOutboxRef.current = null;
+        notifySwReloadReady();
+      });
+      return flushingOutboxRef.current;
+    },
+    [userId, mutateOutbox, withUserLedgerLock, pushThemePrefsNow, pushCurrencyPrefsNow, broadcastSyncEvent, scheduleOutboxDrain]
+  );
+  flushOutboxRef.current = flushOutbox;
+
+  const enqueueOutboxOp = useCallback(
+    (opInput, { wakeDelayMs = null } = {}) => {
+      const op = createOutboxOp({ userId, ...opInput });
+      mutateOutbox((ops) => compactOutboxOps(ops, op, { activeOpId: outboxActiveOpIdRef.current }));
+      dataVersionRef.current += 1;
+      broadcastSyncEvent('outbox_updated');
+      const delay = wakeDelayMs !== null ? wakeDelayMs : op.notBefore ? Math.max(0, op.notBefore - Date.now()) : 0;
+      scheduleOutboxDrain(delay);
+      return op;
+    },
+    [userId, mutateOutbox, broadcastSyncEvent, scheduleOutboxDrain]
+  );
+
+  const reconcileShortcutNotes = useCallback((rows, activeCategories) => {
+    const fallbackCategoryId = activeCategories[0]?.id;
+    const shortcutReconciliations = [];
+    const mapped = rows.map((tx) => {
+      const { cleanNote, tagCategoryName } = parseShortcutCategoryTag(tx.note);
+      if (tagCategoryName) {
+        const matched = findMatchingCategoryObj(tagCategoryName, activeCategories);
+        const nextCatId = matched ? matched.id : tx.category_id;
+        if (nextCatId !== tx.category_id || cleanNote !== tx.note) {
+          shortcutReconciliations.push({ id: tx.id, category_id: nextCatId, note: cleanNote });
+          return { ...tx, category_id: nextCatId, note: cleanNote };
+        }
+      } else if (tx.source === 'shortcut' && tx.category_id === fallbackCategoryId && cleanNote) {
+        const inferred = findMatchingCategoryObj(cleanNote, activeCategories);
+        if (inferred && inferred.id !== fallbackCategoryId) {
+          const strippedNote = cleanCategoryString(cleanNote) === cleanCategoryString(inferred.name) ? '' : cleanNote;
+          shortcutReconciliations.push({ id: tx.id, category_id: inferred.id, note: strippedNote });
+          return { ...tx, category_id: inferred.id, note: strippedNote };
+        }
+      }
+      return tx;
     });
-    return flushingQueueRef.current;
-  }, [userId, readOfflineQueue, mutateOfflineQueue, withUserLedgerLock]);
+
+    if (shortcutReconciliations.length > 0) {
+      (async () => {
+        for (let i = 0; i < shortcutReconciliations.length; i += 5) {
+          const chunk = shortcutReconciliations.slice(i, i + 5);
+          await Promise.all(
+            chunk.map((u) =>
+              supabase.from('transactions').update({ category_id: u.category_id, note: u.note }).eq('id', u.id)
+            )
+          );
+        }
+      })().catch(() => {});
+    }
+    return mapped;
+  }, []);
+
+  const backfillOlderPagesInBackground = useCallback(
+    async (uid, startOffset, initialCommittedEpoch, activeCategories, { fullReconcile = false } = {}) => {
+      if (backfillInFlightRef.current) return;
+      backfillInFlightRef.current = true;
+      try {
+        let olderRows = [];
+        for (let offset = startOffset; offset < TX_MAX_ROWS; offset += TX_PAGE_SIZE) {
+          if (!mountedRef.current || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+          const txRes = await supabase
+            .from('transactions')
+            .select('*')
+            .eq('user_id', uid)
+            .order('created_at', { ascending: false })
+            .range(offset, offset + TX_PAGE_SIZE - 1);
+          if (txRes.error) return;
+          const batch = Array.isArray(txRes.data) ? txRes.data : [];
+          if (batch.length > 0) {
+            olderRows = olderRows.concat(reconcileShortcutNotes(batch, activeCategories));
+          }
+          if (batch.length < TX_PAGE_SIZE) break;
+        }
+
+        if (!mountedRef.current || committedEpochRef.current !== initialCommittedEpoch) return;
+
+        const baseServerTxs = fullReconcile
+          ? sortTransactionsDesc([...serverTxsRef.current.slice(0, startOffset), ...olderRows])
+          : mergeTransactionsHeadWithOlder(serverTxsRef.current, olderRows);
+        serverTxsRef.current = baseServerTxs;
+        serverTxCountRef.current = baseServerTxs.length;
+        lastFullSyncAtRef.current = Date.now();
+
+        const currentOutbox = readUserOutbox(uid);
+        const overlaid = applyOutboxOverlay(
+          {
+            wallets: serverWalletsRef.current,
+            categories: activeCategories,
+            transactions: baseServerTxs
+          },
+          currentOutbox
+        );
+        dataVersionRef.current += 1;
+        setAccounts(overlaid.wallets);
+        setTransactions(overlaid.transactions);
+        broadcastSyncEvent('workspace_synced');
+      } finally {
+        backfillInFlightRef.current = false;
+      }
+    },
+    [reconcileShortcutNotes, broadcastSyncEvent]
+  );
 
   const fetchWorkspaceData = useCallback(
-    async (uid, { force = false } = {}) => {
-      if (!uid || syncInFlightRef.current || mutationLockRef.current) return false;
+    async (uid, { force = false, recheckCapabilities = false } = {}) => {
+      if (!uid || syncInFlightRef.current) return false;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOnline(false);
         return false;
@@ -940,39 +1354,81 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       const nowMs = Date.now();
       if (!force && nowMs - lastFetchAtRef.current < FOCUS_REFETCH_COOLDOWN_MS) return false;
 
+      if (recheckCapabilities) resetRpcCapabilityCache();
       syncInFlightRef.current = true;
       setIsSyncing(true);
-      setDbError('');
+      if (force) setDbError('');
 
       try {
-        let queueSyncError;
-        try {
-          await flushOfflineQueue();
-        } catch (error) {
-          queueSyncError = error;
+        let queueSyncError = null;
+        const currentOps = readUserOutbox(uid);
+        if (force && currentOps.length > 0) {
+          try {
+            await flushOutbox({ ignoreBackoff: true });
+          } catch (error) {
+            queueSyncError = error;
+          }
+        } else if (currentOps.some((op) => !op.permanentError && (!op.notBefore || Date.now() >= op.notBefore))) {
+          scheduleOutboxDrain(0);
         }
 
-        const snapshotVersion = dataVersionRef.current;
         if (!mountedRef.current) return false;
 
-        // Execute initial workspace queries in parallel to cut cold-start DB waterfall latency.
-        const [settingsRes, accountsRes, categoriesRes, firstTxRes, authUserRes] = await Promise.all([
+        // Tiny ~200-byte change digest check avoids downloading rows when nothing changed on Supabase.
+        const postFlushOps = readUserOutbox(uid);
+        const canCheckDigest =
+          hasServerSyncRef.current &&
+          postFlushOps.length === 0 &&
+          getCachedRpcCapability('get_workspace_sync_digest') !== false;
+
+        if (canCheckDigest) {
+          const digestRes = await supabase.rpc('get_workspace_sync_digest');
+          if (!digestRes.error && digestRes.data) {
+            setCachedRpcCapability('get_workspace_sync_digest', true);
+            const savedWatermark = readSyncWatermark(uid);
+            const incomingWatermark = JSON.stringify(digestRes.data);
+            if (savedWatermark && savedWatermark === incomingWatermark) {
+              lastFetchAtRef.current = Date.now();
+              return true;
+            }
+          } else if (isMissingRpcError(digestRes.error)) {
+            setCachedRpcCapability('get_workspace_sync_digest', false);
+          }
+        }
+
+        const committedEpochBefore = committedEpochRef.current;
+        const isWarmRefresh = hasServerSyncRef.current && serverTxsRef.current.length > 0;
+        const needFullReconcile =
+          !isWarmRefresh ||
+          Date.now() - lastFullSyncAtRef.current > FULL_SYNC_INTERVAL_MS;
+        const headLimit = isWarmRefresh ? WARM_HEAD_SIZE : COLD_BOOT_PAGE_SIZE;
+
+        const needAuthUser =
+          force ||
+          !lastAuthCheckAtRef.current ||
+          Date.now() - lastAuthCheckAtRef.current > AUTH_USER_REFRESH_COOLDOWN_MS ||
+          !userSettingsHasThemePrefsRef.current;
+
+        const [settingsRes, accountsRes, categoriesRes, headTxRes, authUserRes] = await Promise.all([
           supabase.from('user_settings').select('*').eq('user_id', uid).maybeSingle(),
           supabase.from('wallets').select('*').eq('user_id', uid).order('created_at', { ascending: true }),
           supabase.from('categories').select('*').eq('user_id', uid).order('created_at', { ascending: true }),
           supabase
             .from('transactions')
-            .select('*')
+            .select('*', { count: 'exact' })
             .eq('user_id', uid)
             .order('created_at', { ascending: false })
-            .range(0, TX_PAGE_SIZE - 1),
-          supabase.auth.getUser().catch(() => ({ data: { user: null } }))
+            .range(0, headLimit - 1),
+          needAuthUser
+            ? supabase.auth.getUser().catch(() => ({ data: { user: sessionUserRef.current } }))
+            : Promise.resolve({ data: { user: sessionUserRef.current } })
         ]);
 
         if (settingsRes.error) throw settingsRes.error;
         if (accountsRes.error) throw accountsRes.error;
         if (categoriesRes.error) throw categoriesRes.error;
-        if (firstTxRes.error) throw firstTxRes.error;
+        if (headTxRes.error) throw headTxRes.error;
+        if (needAuthUser && authUserRes?.data?.user) lastAuthCheckAtRef.current = Date.now();
 
         let userSettings = settingsRes.data;
         if (!userSettings) {
@@ -994,26 +1450,15 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           }
         }
 
-        let fetchedTx = Array.isArray(firstTxRes.data) ? firstTxRes.data : [];
-        if (fetchedTx.length === TX_PAGE_SIZE) {
-          for (let offset = TX_PAGE_SIZE; offset < TX_MAX_ROWS; offset += TX_PAGE_SIZE) {
-            const txRes = await supabase
-              .from('transactions')
-              .select('*')
-              .eq('user_id', uid)
-              .order('created_at', { ascending: false })
-              .range(offset, offset + TX_PAGE_SIZE - 1);
-            if (txRes.error) throw txRes.error;
-            const batch = Array.isArray(txRes.data) ? txRes.data : [];
-            fetchedTx = fetchedTx.concat(batch);
-            if (batch.length < TX_PAGE_SIZE) break;
-          }
-        }
+        let fetchedTx = Array.isArray(headTxRes.data) ? headTxRes.data : [];
+        const totalServerCount =
+          typeof headTxRes.count === 'number' && headTxRes.count >= fetchedTx.length
+            ? headTxRes.count
+            : fetchedTx.length;
 
         let fetchedAccounts = Array.isArray(accountsRes.data) ? accountsRes.data : [];
         let fetchedCategories = Array.isArray(categoriesRes.data) ? categoriesRes.data : [];
 
-        // Initialize starter accounts and categories exactly once per new user.
         const seededKey = `${SEEDED_KEY_PREFIX}${uid}`;
         const alreadySeeded = (() => {
           try { return localStorage.getItem(seededKey) === '1'; } catch { return false; }
@@ -1021,7 +1466,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
 
         if (!mountedRef.current) return false;
         if (!seedingDoneRef.current) {
-          if (!alreadySeeded && fetchedAccounts.length === 0 && fetchedTx.length === 0) {
+          if (!alreadySeeded && fetchedAccounts.length === 0 && totalServerCount === 0) {
             const { data: seededAccounts, error } = await supabase
               .from('wallets')
               .insert(DEFAULT_ACCOUNTS_TEMPLATE.map((item) => ({ ...item, user_id: uid })))
@@ -1030,7 +1475,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             if (Array.isArray(seededAccounts) && seededAccounts.length > 0) fetchedAccounts = seededAccounts;
           }
 
-          if (!alreadySeeded && fetchedCategories.length === 0 && fetchedTx.length === 0) {
+          if (!alreadySeeded && fetchedCategories.length === 0 && totalServerCount === 0) {
             const { data: seededCats, error } = await supabase
               .from('categories')
               .insert(DEFAULT_CATEGORIES_TEMPLATE.map((item) => ({ ...item, user_id: uid })))
@@ -1039,49 +1484,23 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             if (Array.isArray(seededCats) && seededCats.length > 0) fetchedCategories = seededCats;
           }
 
-          if (fetchedAccounts.length > 0 || fetchedCategories.length > 0 || fetchedTx.length > 0) {
+          if (fetchedAccounts.length > 0 || fetchedCategories.length > 0 || totalServerCount > 0) {
             seedingDoneRef.current = true;
             try { localStorage.setItem(seededKey, '1'); } catch {}
           }
         }
 
-        const fallbackCategoryId = fetchedCategories[0]?.id;
-        const shortcutReconciliations = [];
+        fetchedTx = reconcileShortcutNotes(fetchedTx, fetchedCategories);
 
-        fetchedTx = fetchedTx.map((tx) => {
-          const { cleanNote, tagCategoryName } = parseShortcutCategoryTag(tx.note);
-          if (tagCategoryName) {
-            const matched = findMatchingCategoryObj(tagCategoryName, fetchedCategories);
-            const nextCatId = matched ? matched.id : tx.category_id;
-            if (nextCatId !== tx.category_id || cleanNote !== tx.note) {
-              shortcutReconciliations.push({ id: tx.id, category_id: nextCatId, note: cleanNote });
-              return { ...tx, category_id: nextCatId, note: cleanNote };
-            }
-          } else if (tx.source === 'shortcut' && tx.category_id === fallbackCategoryId && cleanNote) {
-            const inferred = findMatchingCategoryObj(cleanNote, fetchedCategories);
-            if (inferred && inferred.id !== fallbackCategoryId) {
-              const strippedNote = cleanCategoryString(cleanNote) === cleanCategoryString(inferred.name) ? '' : cleanNote;
-              shortcutReconciliations.push({ id: tx.id, category_id: inferred.id, note: strippedNote });
-              return { ...tx, category_id: inferred.id, note: strippedNote };
-            }
-          }
-          return tx;
-        });
-
-        if (shortcutReconciliations.length > 0) {
-          (async () => {
-            for (let i = 0; i < shortcutReconciliations.length; i += 5) {
-              const chunk = shortcutReconciliations.slice(i, i + 5);
-              await Promise.all(
-                chunk.map((u) =>
-                  supabase.from('transactions').update({ category_id: u.category_id, note: u.note }).eq('id', u.id)
-                )
-              );
-            }
-          })().catch(() => {});
+        if (!mountedRef.current) return false;
+        // If an outbox write committed concurrently mid-fetch, schedule a quick re-pull instead of merging a stale snapshot.
+        if (committedEpochRef.current !== committedEpochBefore) {
+          setTimeout(() => {
+            if (mountedRef.current) fetchWorkspaceData(uid, { force: true });
+          }, 150);
+          return false;
         }
 
-        if (!mountedRef.current || snapshotVersion !== dataVersionRef.current || mutationLockRef.current) return false;
         if (userSettings) {
           setSettings({ currency: userSettings.currency || '₹', shortcut_token: userSettings.shortcut_token || '' });
           userSettingsHasThemePrefsRef.current = Object.prototype.hasOwnProperty.call(userSettings, 'theme_prefs');
@@ -1178,24 +1597,63 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           }
         }
 
-        const reconciled = withPendingEntries(fetchedAccounts, fetchedTx, queueRef.current);
+        const mergedServerTxs =
+          totalServerCount <= fetchedTx.length
+            ? sortTransactionsDesc(fetchedTx)
+            : mergeTransactionsHeadWithOlder(fetchedTx, serverTxsRef.current);
+
+        const prevCount = serverTxCountRef.current;
+        const countShrankUnexpectedly = totalServerCount < prevCount && totalServerCount > fetchedTx.length;
+        serverWalletsRef.current = fetchedAccounts;
+        serverTxsRef.current = mergedServerTxs;
+        serverTxCountRef.current = totalServerCount;
+
+        if (totalServerCount <= fetchedTx.length) {
+          lastFullSyncAtRef.current = Date.now();
+        }
+
+        const latestOutbox = readUserOutbox(uid);
+        const overlaid = applyOutboxOverlay(
+          {
+            wallets: fetchedAccounts,
+            categories: fetchedCategories,
+            transactions: mergedServerTxs
+          },
+          latestOutbox
+        );
+
         hasServerSyncRef.current = true;
         dataVersionRef.current += 1;
         lastFetchAtRef.current = Date.now();
-        setAccounts(reconciled.wallets);
-        setCategories(fetchedCategories);
-        setTransactions(reconciled.transactions);
+        setAccounts(overlaid.wallets);
+        setCategories(overlaid.categories);
+        setTransactions(overlaid.transactions);
         setSelectedAccountId((prev) =>
-          prev && fetchedAccounts.some((w) => w.id === prev) ? prev : fetchedAccounts[0]?.id || ''
+          prev && overlaid.wallets.some((w) => w.id === prev) ? prev : overlaid.wallets[0]?.id || ''
         );
         setDestinationAccountId((prev) =>
-          prev && fetchedAccounts.some((w) => w.id === prev)
+          prev && overlaid.wallets.some((w) => w.id === prev)
             ? prev
-            : fetchedAccounts[1]?.id || fetchedAccounts[0]?.id || ''
+            : overlaid.wallets[1]?.id || overlaid.wallets[0]?.id || ''
         );
+        broadcastSyncEvent('workspace_synced');
+
+        // Stream remaining history pages quietly in background when needed without blocking initial render.
+        if (totalServerCount > fetchedTx.length && (needFullReconcile || countShrankUnexpectedly || mergedServerTxs.length < totalServerCount)) {
+          backfillOlderPagesInBackground(uid, fetchedTx.length, committedEpochRef.current, overlaid.categories, {
+            fullReconcile: countShrankUnexpectedly || needFullReconcile
+          });
+        } else if (latestOutbox.length === 0 && getCachedRpcCapability('get_workspace_sync_digest') === true) {
+          supabase
+            .rpc('get_workspace_sync_digest')
+            .then(({ data }) => {
+              if (data) writeSyncWatermark(uid, data);
+            })
+            .catch(() => {});
+        }
 
         if (queueSyncError) throw queueSyncError;
-        return queueRef.current.length === 0;
+        return latestOutbox.length === 0;
       } catch (error) {
         setDbError(String(error?.message || 'Database connection failed'));
         return false;
@@ -1204,13 +1662,24 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         setIsSyncing(false);
       }
     },
-    [flushOfflineQueue, pushThemePrefsNow, pushCurrencyPrefsNow]
+    [
+      flushOutbox,
+      scheduleOutboxDrain,
+      reconcileShortcutNotes,
+      backfillOlderPagesInBackground,
+      pushThemePrefsNow,
+      pushCurrencyPrefsNow,
+      broadcastSyncEvent
+    ]
   );
 
   useEffect(() => {
     const onOnline = () => {
       setIsOnline(true);
-      if (userId) fetchWorkspaceData(userId, { force: true });
+      if (userId) {
+        flushOutbox({ ignoreBackoff: true }).catch(() => {});
+        fetchWorkspaceData(userId, { force: true });
+      }
     };
     const onOffline = () => {
       setIsOnline(false);
@@ -1222,16 +1691,20 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [userId, fetchWorkspaceData]);
+  }, [userId, flushOutbox, fetchWorkspaceData]);
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     Promise.resolve().then(() => {
-      if (!cancelled) fetchWorkspaceData(userId, { force: true });
+      if (cancelled) return;
+      if (readUserOutbox(userId).length > 0 && navigator.onLine) {
+        scheduleOutboxDrain(0);
+      }
+      fetchWorkspaceData(userId, { force: true });
     });
     return () => { cancelled = true; };
-  }, [userId, fetchWorkspaceData]);
+  }, [userId, scheduleOutboxDrain, fetchWorkspaceData]);
 
   useEffect(() => {
     if (!userId) return;
@@ -1246,6 +1719,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const onResume = () => {
       if (document.visibilityState !== 'visible') return;
       syncRolloverDate();
+      if (readUserOutbox(userId).length > 0 && navigator.onLine) {
+        scheduleOutboxDrain(0);
+      }
       fetchWorkspaceData(userId);
     };
     const rolloverTimer = setInterval(() => {
@@ -1258,7 +1734,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       window.removeEventListener('focus', onResume);
       document.removeEventListener('visibilitychange', onResume);
     };
-  }, [userId, fetchWorkspaceData]);
+  }, [userId, scheduleOutboxDrain, fetchWorkspaceData]);
 
   // Navigation Handlers
   const expandDockBriefly = useCallback((durationMs = 280) => {
@@ -1422,6 +1898,30 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   };
 
   const handleSignOut = async () => {
+    const currentOutbox = readUserOutbox(userId);
+    if (currentOutbox.length > 0) {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        showToast(`Syncing ${currentOutbox.length} pending change${currentOutbox.length === 1 ? '' : 's'}…`);
+        try {
+          await flushOutbox({ ignoreBackoff: true, bypassUndoBuffer: true });
+        } catch {}
+      }
+      const remaining = readUserOutbox(userId);
+      if (remaining.length > 0 && !pendingSignOutConfirm) {
+        playQuickChip();
+        setPendingSignOutConfirm(true);
+        clearTimeout(signOutConfirmTimerRef.current);
+        signOutConfirmTimerRef.current = setTimeout(() => setPendingSignOutConfirm(false), 5000);
+        showToast(
+          `${remaining.length} change${remaining.length === 1 ? '' : 's'} not synced yet. Tap Sign Out again to leave anyway.`,
+          null,
+          4500
+        );
+        return;
+      }
+    }
+    clearTimeout(signOutConfirmTimerRef.current);
+    setPendingSignOutConfirm(false);
     playDelete();
     const { error } = await supabase.auth.signOut();
     if (error) showToast('Sign-out failed. Please retry when online.');
@@ -1584,7 +2084,6 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
 
     isSubmittingTxRef.current = true;
     const id = newEntryId();
-    const tempId = `temp-${id}`;
     const trimmedNote = note.trim();
     const baseNote = isCrossCurrencyTransfer
       ? formatTransferNote(trimmedNote, receiveAmt)
@@ -1608,7 +2107,11 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     };
 
     try {
-      mutateOfflineQueue((items) => [...items, { tempId, action: 'insert_tx', payload: insertPayload }]);
+      enqueueOutboxOp({
+        action: 'insert_tx',
+        entityId: id,
+        payload: insertPayload
+      });
     } catch {
       isSubmittingTxRef.current = false;
       showToast('Device storage is unavailable. Transaction remains on the keypad.');
@@ -1616,7 +2119,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     }
 
     dataVersionRef.current++;
-    setTransactions((prev) => insertTransactionSorted(prev, { ...insertPayload, id: tempId, pendingSync: true }));
+    setTransactions((prev) => insertTransactionSorted(prev, { ...insertPayload, pendingSync: true }));
     setAccounts((prev) => applyChanges(prev, new Map(walletChanges(insertPayload))));
 
     const backdated = entryDate && entryDate !== getTodayDateString();
@@ -1642,120 +2145,136 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       ? ` · Mine ${formatCurrencyAmount(splitCheck.myShare, txCurrency)}`
       : ' logged';
     showToast(`${amountBanner}${splitTag}${dayTag}`);
-
-    try {
-      await flushOfflineQueue();
-    } catch {
-      if (queueRef.current.some((item) => item.tempId === tempId)) {
-        showToast('Saved locally. Tap Pending to retry synchronization.');
-      }
-    }
-  };
-
-  const assertEditableDraft = (tempId) => {
-    const draft = readOfflineQueue().find((item) => item?.payload?.user_id === userId && item.tempId === tempId);
-    if (!draft || activeSyncItemRef.current === tempId || draft.balancesBefore) {
-      throw new Error('Transaction is currently syncing. Retry once complete.');
-    }
-    return draft;
   };
 
   const deleteTransaction = async (id) => {
-    const resolvedPersisted = String(id).startsWith('temp-') ? resolvedTempIdsRef.current.get(id) : null;
-    const effectiveId = resolvedPersisted?.id || id;
-    const target =
-      transactions.find((tx) => tx.id === effectiveId) ||
-      transactions.find((tx) => tx.id === id) ||
-      resolvedPersisted;
+    const target = transactions.find((tx) => tx.id === id);
     if (!target) return;
 
     const reversalDeltas = new Map(walletChanges(target).map(([k, v]) => [k, -v]));
-    const linkedSettlementIds = transactions
-      .filter((tx) => tx.split_parent_id === id || tx.split_parent_id === effectiveId)
-      .map((tx) => tx.id);
+    const nonZeroReversal = Array.from(reversalDeltas.entries()).filter(([, d]) => roundMoney(d, 3) !== 0);
+    const linkedSettlementIds = transactions.filter((tx) => tx.split_parent_id === id).map((tx) => tx.id);
 
-    let deletedDraft = null;
-    let balancesSynced = true;
-    await withUserLedgerLock(async () => {
-      const justSynced = String(id).startsWith('temp-') ? resolvedTempIdsRef.current.get(id) : null;
-      const dbTargetId = justSynced?.id || (String(id).startsWith('temp-') ? null : id);
-      if (!dbTargetId) {
-        deletedDraft = assertEditableDraft(id);
-        mutateOfflineQueue((items) => items.filter((item) => item.tempId !== id));
-      } else {
-        balancesSynced = await writeTransactionChange(supabase, reversalDeltas, () =>
-          supabase.from('transactions').delete().eq('id', dbTargetId)
-        );
-      }
-    });
-
-    const removedIds = new Set([id, effectiveId]);
-    setTransactions((prev) =>
-      prev
-        .filter((tx) => !removedIds.has(tx.id))
-        .map((tx) => (removedIds.has(tx.split_parent_id) ? { ...tx, split_parent_id: null } : tx))
+    const prevOps = readUserOutbox(userId);
+    const unSyncedInsertOp = prevOps.find(
+      (op) =>
+        op.action === 'insert_tx' &&
+        op.payload?.id === id &&
+        op.opId !== outboxActiveOpIdRef.current &&
+        !op.balancesBefore &&
+        !(op.appliedWallets && op.appliedWallets.length > 0)
     );
-    if (balancesSynced) {
-      setAccounts((prev) => applyChanges(prev, reversalDeltas));
-    }
-    setEditingTransaction(null);
-    playDelete();
 
-    if (!balancesSynced) {
-      setDbError('Transaction deleted, but account balances could not be updated.');
-      setTimeout(() => fetchWorkspaceData(userId, { force: true }), 0);
+    let queuedDeleteOp = null;
+    try {
+      queuedDeleteOp = enqueueOutboxOp(
+        {
+          action: 'delete_tx',
+          entityId: id,
+          txId: id,
+          walletId: target.wallet_id,
+          reversalDeltas: nonZeroReversal,
+          notBefore: Date.now() + UNDO_SYNC_DELAY_MS
+        },
+        { wakeDelayMs: UNDO_SYNC_DELAY_MS }
+      );
+    } catch {
+      playError();
+      showToast('Device storage is unavailable.');
       return;
     }
+
+    dataVersionRef.current += 1;
+    setTransactions((prev) =>
+      prev
+        .filter((tx) => tx.id !== id)
+        .map((tx) => (tx.split_parent_id === id ? { ...tx, split_parent_id: null } : tx))
+    );
+    setAccounts((prev) => applyChanges(prev, reversalDeltas));
+    setEditingTransaction(null);
+    playDelete();
 
     let undone = false;
     showToast('Transaction deleted', () => {
       if (undone) return;
       undone = true;
       setToast(null);
-      runMutation(async () => {
-        const { pendingSync: _pending, id: _oldId, ...rawFields } = target;
-        if (!txHasToAmountColumnRef.current) delete rawFields.to_amount;
-        const payload = { ...rawFields, id: deletedDraft?.payload?.id || newEntryId() };
-        const tempId = deletedDraft?.tempId || `temp-${payload.id}`;
-        const relinkIds = linkedSettlementIds.length > 0 ? [...linkedSettlementIds] : undefined;
-        try {
-          mutateOfflineQueue((items) => [
-            ...items,
-            { action: 'insert_tx', tempId, payload, ...(relinkIds ? { relinkSettlementIds: relinkIds } : {}) }
-          ]);
-        } catch {
-          showToast('Unable to restore transaction: device storage unavailable.');
-          return;
-        }
 
-        dataVersionRef.current++;
+      const linkedSet = new Set(linkedSettlementIds);
+      const restoreLocalState = (restoredTx, markPending) => {
+        dataVersionRef.current += 1;
         setTransactions((prev) => {
-          const linkedSet = new Set(linkedSettlementIds);
           const relinked = linkedSet.size
-            ? prev.map((tx) => (linkedSet.has(tx.id) ? { ...tx, split_parent_id: tempId } : tx))
+            ? prev.map((tx) => (linkedSet.has(tx.id) ? { ...tx, split_parent_id: restoredTx.id } : tx))
             : prev;
-          return insertTransactionSorted(relinked, { ...payload, id: tempId, pendingSync: true });
+          return insertTransactionSorted(relinked, { ...restoredTx, pendingSync: markPending });
         });
-        setAccounts((prev) => applyChanges(prev, new Map(walletChanges(payload))));
+        setAccounts((prev) => applyChanges(prev, new Map(walletChanges(restoredTx))));
         playUndo();
         showToast(navigator.onLine ? 'Transaction restored' : 'Transaction restored offline');
+      };
+
+      const liveOps = readUserOutbox(userId);
+      const pendingDeleteOp = liveOps.find(
+        (op) => op.opId === queuedDeleteOp.opId && op.opId !== outboxActiveOpIdRef.current
+      );
+      if (pendingDeleteOp) {
+        const restoredCompactedUpdate = pendingDeleteOp.compactedUpdateOp
+          ? { ...pendingDeleteOp.compactedUpdateOp, nextAttemptAt: 0, retryCount: 0 }
+          : null;
+        const nextOps = mutateOutbox((ops) => {
+          const withoutDelete = ops.filter((op) => op.opId !== queuedDeleteOp.opId);
+          return restoredCompactedUpdate ? [...withoutDelete, restoredCompactedUpdate] : withoutDelete;
+        });
+        const { pendingTxIds } = getPendingEntitySets(nextOps);
+        restoreLocalState(target, pendingTxIds.has(target.id));
+        broadcastSyncEvent('outbox_updated');
+        scheduleOutboxDrain(0);
+        return;
+      }
+
+      if (unSyncedInsertOp) {
         try {
-          await flushOfflineQueue();
+          if (linkedSet.size > 0) {
+            mutateOutbox((ops) =>
+              ops.map((op) =>
+                op.action === 'insert_tx' && linkedSet.has(op.payload?.id) && !op.payload.split_parent_id
+                  ? { ...op, payload: { ...op.payload, split_parent_id: unSyncedInsertOp.payload.id } }
+                  : op
+              )
+            );
+          }
+          enqueueOutboxOp({
+            action: 'insert_tx',
+            entityId: unSyncedInsertOp.payload.id,
+            payload: unSyncedInsertOp.payload,
+            ...(linkedSettlementIds.length > 0 ? { relinkSettlementIds: [...linkedSettlementIds] } : {})
+          });
+          restoreLocalState(target, true);
         } catch {
-          showToast('Transaction restored locally. Sync pending.');
+          showToast('Unable to restore transaction: device storage unavailable.');
         }
-      });
+        return;
+      }
+
+      const { pendingSync: _pending, id: _oldId, ...rawFields } = target;
+      if (!txHasToAmountColumnRef.current) delete rawFields.to_amount;
+      const restoredPayload = { ...rawFields, id: newEntryId() };
+      try {
+        enqueueOutboxOp({
+          action: 'insert_tx',
+          entityId: restoredPayload.id,
+          payload: restoredPayload,
+          ...(linkedSettlementIds.length > 0 ? { relinkSettlementIds: [...linkedSettlementIds] } : {})
+        });
+        restoreLocalState(restoredPayload, true);
+      } catch {
+        showToast('Unable to restore transaction: device storage unavailable.');
+      }
     });
   };
 
   const openEditTransactionModal = (tx) => {
-    if (activeSyncItemRef.current === tx.id || queueRef.current.some((item) => item.payload.id === tx.id)) {
-      showToast('Transaction is currently syncing. Retry once complete.');
-      return;
-    }
-    if (String(tx.id).startsWith('temp-')) {
-      try { assertEditableDraft(tx.id); } catch (error) { showToast(error.message); return; }
-    }
     playModalOpen();
     setPendingDeleteId(null);
     setEditingTransaction(tx);
@@ -1766,63 +2285,33 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     [transactions, accounts, homeCurrency]
   );
 
-  const updateSplitShares = async (updates) => {
+  const updateSplitShares = (updates, { delayMs = 0 } = {}) => {
     const validUpdates = updates.filter((u) => u?.tx);
-    if (validUpdates.length === 0) return [];
+    if (validUpdates.length === 0) return { applied: [], opId: null };
 
-    const hasSyncedTarget = validUpdates.some((u) => !String(u.tx.id).startsWith('temp-'));
-    if (hasSyncedTarget && typeof navigator !== 'undefined' && !navigator.onLine) {
-      throw new Error('Reconnect to update synced split entries.');
-    }
+    const shareOp = enqueueOutboxOp(
+      {
+        action: 'patch_tx_shares',
+        entityId: `shares-${validUpdates[0].tx.id}`,
+        ...(delayMs > 0 ? { notBefore: Date.now() + delayMs } : {}),
+        updates: validUpdates.map((u) => ({
+          txId: u.tx.id,
+          nextMyShare: u.nextMyShare
+        }))
+      },
+      delayMs > 0 ? { wakeDelayMs: delayMs } : undefined
+    );
 
-    for (const u of validUpdates) {
-      if (String(u.tx.id).startsWith('temp-')) {
-        assertEditableDraft(u.tx.id);
-      }
-    }
+    const byId = new Map(validUpdates.map((u) => [u.tx.id, u.nextMyShare]));
+    dataVersionRef.current += 1;
+    setTransactions((prev) =>
+      prev.map((tx) => (byId.has(tx.id) ? { ...tx, my_share: byId.get(tx.id), pendingSync: true } : tx))
+    );
+    setEditingTransaction((prev) =>
+      prev && byId.has(prev.id) ? { ...prev, my_share: byId.get(prev.id), pendingSync: true } : prev
+    );
 
-    const tempUpdates = new Map();
-    const appliedById = new Map();
-
-    try {
-      for (const u of validUpdates) {
-        if (String(u.tx.id).startsWith('temp-')) {
-          tempUpdates.set(u.tx.id, u.nextMyShare);
-          appliedById.set(u.tx.id, u.nextMyShare);
-        } else {
-          const { error } = await supabase
-            .from('transactions')
-            .update({ my_share: u.nextMyShare })
-            .eq('id', u.tx.id)
-            .select('id')
-            .single();
-          if (error) throw error;
-          appliedById.set(u.tx.id, u.nextMyShare);
-        }
-      }
-
-      if (tempUpdates.size > 0) {
-        mutateOfflineQueue((items) =>
-          items.map((item) =>
-            tempUpdates.has(item.tempId)
-              ? { ...item, payload: { ...item.payload, my_share: tempUpdates.get(item.tempId) } }
-              : item
-          )
-        );
-      }
-    } finally {
-      if (appliedById.size > 0) {
-        dataVersionRef.current++;
-        setTransactions((prev) =>
-          prev.map((tx) => (appliedById.has(tx.id) ? { ...tx, my_share: appliedById.get(tx.id) } : tx))
-        );
-        setEditingTransaction((prev) =>
-          prev && appliedById.has(prev.id) ? { ...prev, my_share: appliedById.get(prev.id) } : prev
-        );
-      }
-    }
-
-    return validUpdates.filter((u) => appliedById.has(u.tx.id));
+    return { applied: validUpdates, opId: shareOp.opId };
   };
 
   const clearSplitExpenses = async (targetEntries, { label = '', currencyCode = null } = {}) => {
@@ -1844,7 +2333,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       return false;
     }
 
-    const applied = await updateSplitShares(computed);
+    const { applied, opId: delayedShareOpId } = updateSplitShares(computed, { delayMs: UNDO_SYNC_DELAY_MS });
     if (applied.length === 0) return false;
 
     const primaryCurr = currencyCode
@@ -1871,17 +2360,50 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       if (undone) return;
       undone = true;
       setToast(null);
-      runMutation(async () => {
-        await updateSplitShares(
-          applied.map((item) => ({
+
+      const liveOps = readUserOutbox(userId);
+      const pendingPatch = delayedShareOpId
+        ? liveOps.find((op) => op.opId === delayedShareOpId && op.opId !== outboxActiveOpIdRef.current)
+        : null;
+      const cancelledIds = new Set();
+      if (pendingPatch) {
+        (pendingPatch.updates || []).forEach((u) => cancelledIds.add(u.txId));
+        mutateOutbox((ops) => ops.filter((op) => op.opId !== delayedShareOpId));
+        broadcastSyncEvent('outbox_updated');
+      }
+
+      const fallbackRestore = applied.filter((item) => !cancelledIds.has(item.tx.id));
+      if (cancelledIds.size > 0) {
+        const nextOps = readUserOutbox(userId);
+        const { pendingTxIds } = getPendingEntitySets(nextOps);
+        const prevById = new Map(
+          applied.filter((i) => cancelledIds.has(i.tx.id)).map((i) => [i.tx.id, i.prevMyShare])
+        );
+        dataVersionRef.current += 1;
+        setTransactions((prev) =>
+          prev.map((tx) =>
+            prevById.has(tx.id)
+              ? { ...tx, my_share: prevById.get(tx.id), pendingSync: pendingTxIds.has(tx.id) }
+              : tx
+          )
+        );
+        setEditingTransaction((prev) =>
+          prev && prevById.has(prev.id)
+            ? { ...prev, my_share: prevById.get(prev.id), pendingSync: pendingTxIds.has(prev.id) }
+            : prev
+        );
+        scheduleOutboxDrain(0);
+      }
+      if (fallbackRestore.length > 0) {
+        updateSplitShares(
+          fallbackRestore.map((item) => ({
             tx: { ...item.tx, my_share: item.nextMyShare },
             nextMyShare: item.prevMyShare
           }))
         );
-        playUndo();
-        showToast('Split clear undone');
-        return true;
-      });
+      }
+      playUndo();
+      showToast('Split clear undone');
     });
 
     return true;
@@ -1972,28 +2494,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       : null;
     const shouldUpdateShare = Boolean(clearRemaining && clearedPreview && clearedPreview.absorbedAmount > 0);
 
-    if (shouldUpdateShare) {
-      if (String(parentTx.id).startsWith('temp-')) {
-        playError();
-        showToast('Wait for pending split entry to finish syncing.');
-        return false;
-      }
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        playError();
-        showToast('Reconnect to settle & clear, or save partial payback offline.');
-        return false;
-      }
-      const { error: shareErr } = await supabase
-        .from('transactions')
-        .update({ my_share: clearedPreview.nextMyShare })
-        .eq('id', parentTx.id)
-        .select('id')
-        .single();
-      if (shareErr) throw shareErr;
-    }
-
     const id = newEntryId();
-    const tempId = `temp-${id}`;
     const { cleanNote: parentNote, splitWith: parentSplitWith } = parseNoteTags(parentTx.note);
     const paybackTitle = [parentSplitWith, parentNote].filter(Boolean).join(' · ');
     const insertPayload = {
@@ -2010,31 +2511,61 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       created_at: buildIsoTimestampForDate(draft.date)
     };
 
+    let nextOps;
     try {
-      mutateOfflineQueue((items) => [...items, { tempId, action: 'insert_tx', payload: insertPayload }]);
+      nextOps = mutateOutbox((ops) => {
+        let next = ops;
+        if (shouldUpdateShare) {
+          next = compactOutboxOps(
+            next,
+            createOutboxOp({
+              userId,
+              action: 'patch_tx_shares',
+              entityId: parentTx.id,
+              updates: [{ txId: parentTx.id, nextMyShare: clearedPreview.nextMyShare }]
+            }),
+            { activeOpId: outboxActiveOpIdRef.current }
+          );
+        }
+        next = compactOutboxOps(
+          next,
+          createOutboxOp({
+            userId,
+            action: 'insert_tx',
+            entityId: id,
+            payload: insertPayload
+          }),
+          { activeOpId: outboxActiveOpIdRef.current }
+        );
+        return next;
+      });
     } catch {
-      if (shouldUpdateShare) {
-        try {
-          await supabase.from('transactions').update({ my_share: parentTx.my_share }).eq('id', parentTx.id);
-        } catch {}
-      }
       showToast('Device storage is unavailable.');
       return false;
     }
 
+    const { pendingTxIds } = getPendingEntitySets(nextOps);
     dataVersionRef.current++;
     setTransactions((prev) => {
       const updated = shouldUpdateShare
-        ? prev.map((tx) => (tx.id === parentTx.id ? { ...tx, my_share: clearedPreview.nextMyShare } : tx))
+        ? prev.map((tx) =>
+            tx.id === parentTx.id
+              ? { ...tx, my_share: clearedPreview.nextMyShare, pendingSync: pendingTxIds.has(tx.id) }
+              : tx
+          )
         : prev;
-      return insertTransactionSorted(updated, { ...insertPayload, id: tempId, pendingSync: true });
+      return insertTransactionSorted(updated, { ...insertPayload, pendingSync: true });
     });
     if (shouldUpdateShare) {
       setEditingTransaction((prev) =>
-        prev && prev.id === parentTx.id ? { ...prev, my_share: clearedPreview.nextMyShare } : prev
+        prev && prev.id === parentTx.id
+          ? { ...prev, my_share: clearedPreview.nextMyShare, pendingSync: pendingTxIds.has(prev.id) }
+          : prev
       );
     }
     setAccounts((prev) => applyChanges(prev, new Map(walletChanges(insertPayload))));
+    broadcastSyncEvent('outbox_updated');
+    scheduleOutboxDrain(0);
     playSuccess('income');
     showToast(
       shouldUpdateShare
@@ -2043,14 +2574,6 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         ? `+${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} settled`
         : `+${formatCurrencyAmount(settleAmount, targetCurrency, { signed: false })} settled offline`
     );
-
-    try {
-      await flushOfflineQueue();
-    } catch {
-      if (queueRef.current.some((item) => item.tempId === tempId)) {
-        showToast('Saved locally. Tap Pending to retry synchronization.');
-      }
-    }
     return true;
   };
 
@@ -2075,14 +2598,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     }
 
     const pendingParents = transactions.filter((tx) => pendingIdSet.has(tx.id));
-    const settleableParents = pendingParents.filter((tx) => !String(tx.id).startsWith('temp-'));
-    if (settleableParents.length === 0) {
-      playError();
-      showToast('Wait for pending split entry to finish syncing.');
-      return false;
-    }
-
-    const pendingWithInfo = settleableParents
+    const pendingWithInfo = pendingParents
       .map((tx) => {
         const info = splitSummary.splitInfoById.get(tx.id);
         if (!info || info.pendingOwed <= 0) return null;
@@ -2126,128 +2642,103 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           .map((item) => ({ tx: item.tx, nextMyShare: item.nextMyShareIfCleared, absorbed: item.absorbedIfCleared }))
       : [];
 
-    if (shareUpdates.length > 0) {
-      if (pendingParents.some((tx) => String(tx.id).startsWith('temp-'))) {
-        playError();
-        showToast('Wait for pending split entry to finish syncing.');
-        return false;
-      }
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        playError();
-        showToast('Reconnect to settle & clear, or save partial payback offline.');
-        return false;
-      }
-    }
-
     const createdAtBase = buildIsoTimestampForDate(date || getTodayDateString());
     const entries = allocationPlan.allocations
       .filter((item) => item.paybackAmount > 0)
       .map((item, idx) => {
         const id = newEntryId();
-        const tempId = `temp-${id}`;
         const { cleanNote: pNote } = parseNoteTags(item.tx.note);
         const timestampMs = Date.parse(createdAtBase) + idx;
         return {
-          tempId,
-          payload: {
-            id,
-            user_id: userId,
-            wallet_id: walletId,
-            to_wallet_id: null,
-            category_id: null,
-            type: 'income',
-            amount: item.paybackAmount,
-            note: pNote ? `Payback · ${personBalance.name} · ${pNote}` : `Payback · ${personBalance.name}`,
-            source: 'app',
-            split_parent_id: item.tx.id,
-            created_at: Number.isFinite(timestampMs) ? new Date(timestampMs).toISOString() : createdAtBase
-          }
+          id,
+          user_id: userId,
+          wallet_id: walletId,
+          to_wallet_id: null,
+          category_id: null,
+          type: 'income',
+          amount: item.paybackAmount,
+          note: pNote ? `Payback · ${personBalance.name} · ${pNote}` : `Payback · ${personBalance.name}`,
+          source: 'app',
+          split_parent_id: item.tx.id,
+          created_at: Number.isFinite(timestampMs) ? new Date(timestampMs).toISOString() : createdAtBase
         };
       });
 
     if (entries.length === 0 && shareUpdates.length === 0) return false;
 
-    const appliedShareUpdates = new Map();
-    if (shareUpdates.length > 0) {
-      try {
-        for (const u of shareUpdates) {
-          const { error: shareErr } = await supabase
-            .from('transactions')
-            .update({ my_share: u.nextMyShare })
-            .eq('id', u.tx.id)
-            .select('id')
-            .single();
-          if (shareErr) throw shareErr;
-          appliedShareUpdates.set(u.tx.id, u.nextMyShare);
-        }
-      } catch (err) {
-        if (appliedShareUpdates.size > 0) {
-          dataVersionRef.current++;
-          setTransactions((prev) =>
-            prev.map((tx) => (appliedShareUpdates.has(tx.id) ? { ...tx, my_share: appliedShareUpdates.get(tx.id) } : tx))
+    let nextOps;
+    try {
+      nextOps = mutateOutbox((ops) => {
+        let next = ops;
+        if (shareUpdates.length > 0) {
+          next = compactOutboxOps(
+            next,
+            createOutboxOp({
+              userId,
+              action: 'patch_tx_shares',
+              entityId: `settle-shares-${Date.now()}`,
+              updates: shareUpdates.map((u) => ({ txId: u.tx.id, nextMyShare: u.nextMyShare }))
+            }),
+            { activeOpId: outboxActiveOpIdRef.current }
           );
         }
-        throw err;
-      }
-    }
-
-    if (entries.length > 0) {
-      try {
-        mutateOfflineQueue((items) => [
-          ...items,
-          ...entries.map((entry) => ({ tempId: entry.tempId, action: 'insert_tx', payload: entry.payload }))
-        ]);
-      } catch {
-        if (appliedShareUpdates.size > 0) {
-          dataVersionRef.current++;
-          setTransactions((prev) =>
-            prev.map((tx) => (appliedShareUpdates.has(tx.id) ? { ...tx, my_share: appliedShareUpdates.get(tx.id) } : tx))
+        for (const payload of entries) {
+          next = compactOutboxOps(
+            next,
+            createOutboxOp({
+              userId,
+              action: 'insert_tx',
+              entityId: payload.id,
+              payload
+            }),
+            { activeOpId: outboxActiveOpIdRef.current }
           );
         }
-        showToast('Device storage is unavailable.');
-        return false;
-      }
+        return next;
+      });
+    } catch {
+      showToast('Device storage is unavailable.');
+      return false;
     }
 
     const totalSettled = roundForCurrency(
-      entries.reduce((sum, entry) => sum + entry.payload.amount, 0),
+      entries.reduce((sum, entry) => sum + entry.amount, 0),
       targetWalletCurr
     );
     const totalAbsorbed = roundForCurrency(
       shareUpdates.reduce((sum, item) => sum + item.absorbed, 0),
       targetWalletCurr
     );
+    const { pendingTxIds } = getPendingEntitySets(nextOps);
+    const shareById = new Map(shareUpdates.map((u) => [u.tx.id, u.nextMyShare]));
+
     dataVersionRef.current++;
     setTransactions((prev) => {
-      let next = appliedShareUpdates.size > 0
-        ? prev.map((tx) => (appliedShareUpdates.has(tx.id) ? { ...tx, my_share: appliedShareUpdates.get(tx.id) } : tx))
+      let next = shareById.size > 0
+        ? prev.map((tx) =>
+            shareById.has(tx.id)
+              ? { ...tx, my_share: shareById.get(tx.id), pendingSync: pendingTxIds.has(tx.id) }
+              : tx
+          )
         : prev;
       for (const entry of entries) {
-        next = insertTransactionSorted(next, { ...entry.payload, id: entry.tempId, pendingSync: true });
+        next = insertTransactionSorted(next, { ...entry, pendingSync: true });
       }
       return next;
     });
     if (totalSettled > 0) {
       setAccounts((prev) => applyChanges(prev, new Map([[walletId, totalSettled]])));
     }
+    broadcastSyncEvent('outbox_updated');
+    scheduleOutboxDrain(0);
     playSuccess('income');
     showToast(
-      appliedShareUpdates.size > 0
+      shareUpdates.length > 0
         ? `✓ +${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} · Cleared ${personBalance.name} (Mine +${formatCurrencyAmount(totalAbsorbed, targetWalletCurr, { signed: false })})`
         : navigator.onLine
         ? `+${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} settled from ${personBalance.name}`
         : `+${formatCurrencyAmount(totalSettled, targetWalletCurr, { signed: false })} settled offline`
     );
-
-    if (entries.length > 0) {
-      try {
-        await flushOfflineQueue();
-      } catch {
-        if (entries.some((entry) => queueRef.current.some((q) => q.tempId === entry.tempId))) {
-          showToast('Saved locally. Tap Pending to retry synchronization.');
-        }
-      }
-    }
     return true;
   };
 
@@ -2367,87 +2858,108 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     const nextTx = {
       ...originalTx,
       ...updatedFields,
-      ...(txHasToAmountColumnRef.current ? { to_amount: isCrossTransfer ? nextReceiveAmt : null } : {})
+      ...(txHasToAmountColumnRef.current ? { to_amount: isCrossTransfer ? nextReceiveAmt : null } : {}),
+      pendingSync: true
     };
     const balanceDeltas = new Map(walletChanges(originalTx).map(([id, amount]) => [id, -amount]));
     for (const [id, amount] of walletChanges(nextTx)) {
       balanceDeltas.set(id, roundMoney((balanceDeltas.get(id) || 0) + amount, 3));
     }
+    const nonZeroDeltas = Array.from(balanceDeltas.entries()).filter(([, d]) => roundMoney(d, 3) !== 0);
 
-    let balancesSynced = true;
-    await withUserLedgerLock(async () => {
-      const justSynced = String(originalTx.id).startsWith('temp-')
-        ? resolvedTempIdsRef.current.get(originalTx.id)
-        : null;
-      const dbTargetId = justSynced?.id || (String(originalTx.id).startsWith('temp-') ? null : originalTx.id);
-      if (!dbTargetId) {
-        assertEditableDraft(originalTx.id);
-        mutateOfflineQueue((items) =>
-          items.map((item) => (item.tempId === originalTx.id ? { ...item, payload: { ...item.payload, ...updatedFields } } : item))
-        );
-      } else {
-        balancesSynced = await writeTransactionChange(supabase, balanceDeltas, () =>
-          supabase.from('transactions').update(updatedFields).eq('id', dbTargetId)
-        );
-      }
-    });
-
-    if (balancesSynced) {
-      setAccounts((prev) => applyChanges(prev, balanceDeltas));
-    }
-    setTransactions((prev) => sortTransactionsDesc(prev.map((tx) => (tx.id === originalTx.id ? nextTx : tx))));
-    setEditingTransaction(null);
-
-    if (!balancesSynced) {
-      setDbError('Transaction updated, but account balances could not be updated.');
-      setTimeout(() => fetchWorkspaceData(userId, { force: true }), 0);
+    try {
+      enqueueOutboxOp({
+        action: 'update_tx',
+        entityId: originalTx.id,
+        txId: originalTx.id,
+        walletId: originalTx.wallet_id,
+        fields: updatedFields,
+        balanceDeltas: nonZeroDeltas
+      });
+    } catch {
+      playError();
+      showToast('Device storage is unavailable.');
       return;
     }
+
+    setAccounts((prev) => applyChanges(prev, balanceDeltas));
+    setTransactions((prev) => sortTransactionsDesc(prev.map((tx) => (tx.id === originalTx.id ? nextTx : tx))));
+    setEditingTransaction(null);
     playSuccess('save');
-    showToast('Transaction updated');
+    showToast(navigator.onLine ? 'Transaction updated' : 'Updated locally · Queued for sync');
   };
 
   // Account & Category Mutations
   const saveAccount = async (fields, accountId) => {
     const { currency: rawCurrency, ...baseFields } = fields || {};
     const nextCurrency = normalizeCurrencyCode(rawCurrency || homeCurrency, homeCurrency);
-    const dbFields = walletsHasCurrencyColumnRef.current ? { ...baseFields, currency: nextCurrency } : baseFields;
+    const dbFields = { ...baseFields, currency: nextCurrency };
+    const isNew = !accountId;
+    const targetId = accountId || newEntryId();
+    const existingAccount = accountId ? accounts.find((a) => a.id === accountId) : null;
+    const nowIso = new Date().toISOString();
 
-    const query = accountId
-      ? supabase.from('wallets').update(dbFields).eq('id', accountId)
-      : supabase.from('wallets').insert({ ...dbFields, user_id: userId });
-    const { data: saved, error } = await query.select().single();
-    if (error) throw error;
+    const nextWallet = isNew
+      ? {
+          id: targetId,
+          user_id: userId,
+          balance: 0,
+          ...baseFields,
+          currency: nextCurrency,
+          created_at: nowIso,
+          pendingSync: true
+        }
+      : {
+          ...existingAccount,
+          ...baseFields,
+          balance: baseFields.balance !== undefined ? baseFields.balance : existingAccount?.balance ?? 0,
+          currency: nextCurrency,
+          pendingSync: true
+        };
 
-    const savedWithCurr = { ...saved, currency: nextCurrency };
+    try {
+      enqueueOutboxOp({
+        action: 'upsert_wallet',
+        entityId: targetId,
+        walletId: targetId,
+        isNew,
+        fields: isNew ? { ...dbFields, user_id: userId } : dbFields
+      });
+    } catch {
+      playError();
+      showToast('Device storage is unavailable.');
+      return false;
+    }
+
     const nextCurrenciesMap = {
       ...(currencySnapshotRef.current.walletCurrencies || {}),
-      [saved.id]: nextCurrency
+      [targetId]: nextCurrency
     };
     setWalletCurrencies(nextCurrenciesMap);
     scheduleCloudCurrencyPush({ walletCurrencies: nextCurrenciesMap });
 
     setAccounts((prev) =>
-      accountId
-        ? prev.map((item) =>
-            item.id === saved.id
-              ? { ...savedWithCurr, balance: baseFields.balance !== undefined ? baseFields.balance : item.balance }
-              : item
-          )
-        : [...prev, savedWithCurr]
+      isNew ? [...prev, nextWallet] : prev.map((item) => (item.id === targetId ? nextWallet : item))
     );
-    setSelectedAccountId((prev) => prev || saved.id);
+    setSelectedAccountId((prev) => prev || targetId);
     setAccountDraft(null);
     playSuccess('save');
-    showToast(accountId ? 'Account updated' : 'Account created');
+    showToast(isNew ? 'Account created' : 'Account updated');
+    return true;
   };
 
   const deleteAccount = async (id) => {
-    if (queueRef.current.some(({ payload }) => payload.wallet_id === id || payload.to_wallet_id === id)) {
-      throw new Error('Sync or delete pending transactions on this account first.');
+    try {
+      enqueueOutboxOp({
+        action: 'delete_wallet',
+        entityId: id,
+        walletId: id
+      });
+    } catch {
+      playError();
+      showToast('Device storage is unavailable.');
+      return false;
     }
-    const { error } = await supabase.from('wallets').delete().eq('id', id).select('id').single();
-    if (error) throw error;
     playDelete();
 
     const remaining = accounts.filter((a) => a.id !== id);
@@ -2470,49 +2982,100 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     if (activityAccountFilter === id) setActivityAccountFilter('all');
     if (accountDraft?.account?.id === id) setAccountDraft(null);
     showToast('Account deleted');
+    return true;
   };
 
   const saveCategory = async (fields, categoryId) => {
-    const query = categoryId
-      ? supabase.from('categories').update(fields).eq('id', categoryId)
-      : supabase.from('categories').insert({ ...fields, user_id: userId });
-    const { data: saved, error } = await query.select().single();
-    if (error) throw error;
+    const isNew = !categoryId;
+    const targetId = categoryId || newEntryId();
+    const existingCategory = categoryId ? categories.find((c) => c.id === categoryId) : null;
+    const nowIso = new Date().toISOString();
 
-    setCategories((prev) => (categoryId ? prev.map((item) => (item.id === saved.id ? saved : item)) : [...prev, saved]));
+    const nextCategory = isNew
+      ? {
+          id: targetId,
+          user_id: userId,
+          ...fields,
+          created_at: nowIso,
+          pendingSync: true
+        }
+      : {
+          ...existingCategory,
+          ...fields,
+          pendingSync: true
+        };
+
+    try {
+      enqueueOutboxOp({
+        action: 'upsert_category',
+        entityId: targetId,
+        categoryId: targetId,
+        isNew,
+        fields: isNew ? { ...fields, user_id: userId } : fields
+      });
+    } catch {
+      playError();
+      showToast('Device storage is unavailable.');
+      return false;
+    }
+
+    setCategories((prev) =>
+      isNew ? [...prev, nextCategory] : prev.map((item) => (item.id === targetId ? nextCategory : item))
+    );
     setCategoryDraft(null);
     playSuccess('save');
-    showToast(categoryId ? 'Category updated' : 'Category created');
+    showToast(isNew ? 'Category created' : 'Category updated');
+    return true;
   };
 
   const deleteCategory = async (id) => {
-    if (queueRef.current.some(({ payload }) => payload.category_id === id)) {
-      throw new Error('Sync or update pending transactions in this category first.');
+    try {
+      enqueueOutboxOp({
+        action: 'delete_category',
+        entityId: id,
+        categoryId: id
+      });
+    } catch {
+      playError();
+      showToast('Device storage is unavailable.');
+      return false;
     }
-    const { error } = await supabase.from('categories').delete().eq('id', id).select('id').single();
-    if (error) throw error;
     playDelete();
 
     setCategories((prev) => prev.filter((c) => c.id !== id));
     setTransactions((prev) => prev.map((tx) => (tx.category_id === id ? { ...tx, category_id: null } : tx)));
     if (categoryDraft?.category?.id === id) setCategoryDraft(null);
     showToast('Category deleted');
+    return true;
   };
 
   const regenerateShortcutToken = async () => {
-    const token = Array.from(crypto.getRandomValues(new Uint8Array(16)))
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('');
-    const { error } = await supabase
-      .from('user_settings')
-      .update({ shortcut_token: token })
-      .eq('user_id', userId)
-      .select('user_id')
-      .single();
-    if (error) throw error;
-    setSettings((prev) => ({ ...prev, shortcut_token: token }));
-    playSuccess('save');
-    showToast('Security token rotated');
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      playError();
+      showToast('Connect to the internet to rotate your Shortcut token.');
+      return;
+    }
+    setIsRotatingToken(true);
+    try {
+      const token = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+        .map((byte) => byte.toString(16).padStart(2, '0'))
+        .join('');
+      const { error } = await supabase
+        .from('user_settings')
+        .update({ shortcut_token: token })
+        .eq('user_id', userId)
+        .select('user_id')
+        .single();
+      if (error) throw error;
+      setSettings((prev) => ({ ...prev, shortcut_token: token }));
+      playSuccess('save');
+      showToast('Security token rotated');
+    } catch (err) {
+      playError();
+      showToast(err?.message || 'Unable to rotate token. Please retry.');
+    } finally {
+      setIsRotatingToken(false);
+    }
   };
 
   const copyToClipboard = async (text, fieldKey) => {
@@ -2937,16 +3500,19 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
   const syncStatusNode = !isOnline ? (
     <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border flex items-center gap-1 ${theme.transferBadge} ${theme.badgeBorder}`}>
       <span className="w-1.5 h-1.5 rounded-full bg-current" />
-      Offline{offlineQueue.length > 0 ? ` · ${offlineQueue.length}` : ''}
+      Offline{outbox.length > 0 ? ` · ${outbox.length}` : ''}
     </span>
-  ) : offlineQueue.length > 0 ? (
+  ) : outbox.length > 0 ? (
     <button
       type="button"
-      onClick={() => fetchWorkspaceData(userId, { force: true })}
+      onClick={() => {
+        flushOutbox({ ignoreBackoff: true, bypassUndoBuffer: true }).catch(() => {});
+        fetchWorkspaceData(userId, { force: true });
+      }}
       className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border flex items-center gap-1 ${theme.infoBadge} ${theme.badgeBorder}`}
     >
       <span className="w-1.5 h-1.5 rounded-full bg-current animate-ping" />
-      {isSyncing ? 'Syncing' : 'Pending'} {offlineQueue.length}
+      {isSyncing ? 'Syncing' : 'Pending'} {outbox.length}
     </button>
   ) : (
     <span
@@ -3292,12 +3858,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                 setActivitySplitOnly={(next) => { setActivityLimit(ACTIVITY_PAGE_STEP); setActivitySplitOnly(next); }}
                 activityPersonFilter={activityPersonFilter}
                 setActivityPersonFilter={(next) => { setActivityLimit(ACTIVITY_PAGE_STEP); setActivityPersonFilter(next); }}
-                onSettlePersonSplits={(person, walletId, opts) =>
-                  runMutation(() => settlePersonSplits(person, walletId, opts))
-                }
-                onClearPersonSplits={(person, currency) =>
-                  runMutation(() => clearPersonSplits(person, currency))
-                }
+                onSettlePersonSplits={settlePersonSplits}
+                onClearPersonSplits={clearPersonSplits}
                 splitSummary={splitSummary}
                 matchingSummary={matchingSummary}
                 groupedTransactions={groupedTransactions}
@@ -3416,7 +3978,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                 copiedField={copiedField}
                 onInstallShortcut={installAppleShortcut}
                 settings={settings}
-                onRegenerateToken={() => runMutation(regenerateShortcutToken)}
+                onRegenerateToken={regenerateShortcutToken}
+                isRotatingToken={isRotatingToken}
                 categories={categories}
                 currentMonthSpendByCat={analyticsData.homeMonthCatTotals || analyticsData.currentMonthCatTotals}
                 currencySymbol={currencySymbol}
@@ -3434,8 +3997,11 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
                 pendingDeleteId={pendingDeleteId}
                 session={session}
                 isSyncing={isSyncing}
+                pendingSyncCount={outbox.length}
+                pendingSignOutConfirm={pendingSignOutConfirm}
                 onSync={async () => {
                   if (!navigator.onLine) return showToast('Offline · Reconnect to sync');
+                  flushOutbox({ ignoreBackoff: true, bypassUndoBuffer: true }).catch(() => {});
                   if (await fetchWorkspaceData(userId, { force: true })) {
                     playSuccess('save');
                     showToast('Synchronized');
@@ -3503,8 +4069,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             homeCurrency={homeCurrency}
             extraCurrencyCodes={Object.keys(fxRatesState.rates || {})}
             pendingDeleteId={pendingDeleteId}
-            busy={isMutating}
-            onSave={(fields, id) => runMutation(() => saveAccount(fields, id))}
+            busy={false}
+            onSave={saveAccount}
             onDelete={(id) => confirmOrRunDelete(id, () => deleteAccount(id))}
             onClose={() => { setPendingDeleteId(null); setAccountDraft(null); }}
           />
@@ -3517,8 +4083,8 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             category={categoryDraft.category || null}
             defaultType={categoryDraft.defaultType || 'expense'}
             pendingDeleteId={pendingDeleteId}
-            busy={isMutating}
-            onSave={(fields, id) => runMutation(() => saveCategory(fields, id))}
+            busy={false}
+            onSave={saveCategory}
             onDelete={(id) => confirmOrRunDelete(id, () => deleteCategory(id))}
             onClose={() => { setPendingDeleteId(null); setCategoryDraft(null); }}
           />
@@ -3537,10 +4103,10 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             splitSummary={splitSummary}
             allTransactions={transactions}
             pendingDeleteId={pendingDeleteId}
-            busy={isMutating}
-            onSave={(original, fields) => runMutation(() => saveEditedTransaction(original, fields))}
-            onRecordSettlement={(parentTx, draft) => runMutation(() => recordSettlement(parentTx, draft))}
-            onClearSplit={(parentTx) => runMutation(() => clearSingleSplit(parentTx))}
+            busy={false}
+            onSave={saveEditedTransaction}
+            onRecordSettlement={recordSettlement}
+            onClearSplit={clearSingleSplit}
             onSelectTransaction={(nextTx) => {
               playModalOpen();
               setPendingDeleteId(null);
@@ -3724,11 +4290,29 @@ function SessionGate() {
       });
 
     let didSwReload = false;
+    let swReloadPending = false;
+    let swReloadTimer = null;
     const hadSwController = typeof navigator !== 'undefined' && 'serviceWorker' in navigator && Boolean(navigator.serviceWorker.controller);
+    const attemptSwReload = () => {
+      if (!swReloadPending || didSwReload) return;
+      if (isSafeToReloadForSw() || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) {
+        didSwReload = true;
+        swReloadPending = false;
+        clearInterval(swReloadTimer);
+        swReloadWaiter = null;
+        window.location.reload();
+      }
+    };
     const onControllerChange = () => {
       if (!hadSwController || didSwReload) return;
-      didSwReload = true;
-      window.location.reload();
+      swReloadPending = true;
+      swReloadWaiter = attemptSwReload;
+      if (isSafeToReloadForSw()) {
+        attemptSwReload();
+        return;
+      }
+      clearInterval(swReloadTimer);
+      swReloadTimer = setInterval(attemptSwReload, 1500);
     };
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
@@ -3736,6 +4320,7 @@ function SessionGate() {
 
     const onResume = () => {
       if (document.visibilityState === 'visible') checkForServiceWorkerUpdate();
+      else attemptSwReload();
     };
     const onPageShow = () => {
       setIsLoggingIn(false);
@@ -3746,6 +4331,8 @@ function SessionGate() {
     window.addEventListener('pageshow', onPageShow);
     return () => {
       isMounted = false;
+      clearInterval(swReloadTimer);
+      swReloadWaiter = null;
       data.subscription.unsubscribe();
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);

@@ -367,7 +367,6 @@ export function TransactionModal({
   const existingSplitInfo =
     transaction.type === 'expense' ? splitSummary?.splitInfoById?.get(transaction.id) || null : null;
   const existingSettledAmount = existingSplitInfo?.settledAmount || 0;
-  const isPendingSync = Boolean(transaction.pendingSync || String(transaction.id).startsWith('temp-'));
 
   const { cleanNote, tagCategoryName } = parseNoteTags(transaction.note);
   const resolvedCategory =
@@ -824,22 +823,7 @@ export function TransactionModal({
               )}
 
               {existingSplitInfo.pendingOwed > 0 &&
-                (isPendingSync ? (
-                  <div className="space-y-1.5">
-                    <p className={`text-[11px] font-medium ${theme.textMuted}`}>
-                      Syncing entry before recording paybacks…
-                    </p>
-                    {onClearSplit && (typeof navigator === 'undefined' || !navigator.onLine) && (
-                      <button
-                        type="button"
-                        onClick={handleClearSplit}
-                        className={`w-full py-2 px-3 rounded-full text-xs font-display font-bold border tactile-press ${theme.pillIdle}`}
-                      >
-                        ✓ Clear {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)} (My Share)
-                      </button>
-                    )}
-                  </div>
-                ) : !showSettleBox ? (
+                (!showSettleBox ? (
                   <div className="space-y-1.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button

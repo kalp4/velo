@@ -72,6 +72,10 @@ export const PRIVACY_KEY = 'tapx_privacy_pref';
 export const SEEDED_KEY_PREFIX = 'tapx_seeded_user_';
 export const SAVED_ACCOUNTS_KEY = 'tapx_saved_accounts_v1';
 export const OFFLINE_QUEUE_KEY = 'tapx_offline_queue_v1';
+export const SYNC_OUTBOX_KEY = 'velo_sync_outbox_v2';
+export const SYNC_CHANNEL_NAME = 'velo_workspace_sync_v1';
+export const SYNC_WATERMARK_KEY_PREFIX = 'velo_sync_watermark_';
+export const RPC_CAPABILITY_KEY = 'velo_rpc_capability_v1';
 
 export const ICON_GROUPS = ['All', 'Money', 'Food', 'Travel', 'Shop', 'Fun', 'Health', 'Life'];
 

@@ -28,7 +28,7 @@ const MAX_SHORTHAND_QUERY_LEN = 500;
 const MAX_AMOUNT = 1_000_000_000;
 const STRICT_NUMBER_PATTERN = /^[₹$€£]?\s*(\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(\.\d+)?$/;
 
-const META_CACHE_TTL_MS = Number(process.env.SHORTCUT_META_CACHE_MS ?? 30_000);
+const META_CACHE_TTL_MS = Number(process.env.SHORTCUT_META_CACHE_MS ?? 120_000);
 const META_CACHE_MAX = 1000;
 const IDEMPOTENCY_TTL_MS = 5 * 60_000;
 const IDEMPOTENCY_MAX = 2000;

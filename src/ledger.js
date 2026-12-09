@@ -15,6 +15,39 @@ function isAtomicRpcEnabled(options) {
   }
 }
 
+const rpcCapabilityCache = new Map();
+
+export function isMissingRpcError(error) {
+  if (!error) return false;
+  const code = String(error.code || '').trim();
+  const msg = String(error.message || '').toLowerCase();
+  return (
+    code === '42883' ||
+    code === 'PGRST202' ||
+    msg.includes('could not find the function') ||
+    (msg.includes('function') && msg.includes('does not exist'))
+  );
+}
+
+export function isMissingColumnError(error) {
+  if (!error) return false;
+  const code = String(error.code || '').trim();
+  const msg = String(error.message || '').toLowerCase();
+  return code === '42703' || code === 'PGRST204' || (msg.includes('column') && msg.includes('does not exist'));
+}
+
+export function getCachedRpcCapability(rpcName) {
+  return rpcCapabilityCache.get(rpcName);
+}
+
+export function setCachedRpcCapability(rpcName, supported) {
+  rpcCapabilityCache.set(rpcName, Boolean(supported));
+}
+
+export function resetRpcCapabilityCache() {
+  rpcCapabilityCache.clear();
+}
+
 export function newEntryId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -237,4 +270,208 @@ export async function sendQueuedEntry(db, entry, checkpoint, options = {}) {
   );
 
   return persistedRow;
+}
+
+async function tryAtomicRpc(db, rpcName, params) {
+  if (typeof db?.rpc !== 'function') return { supported: false, data: null };
+  if (getCachedRpcCapability(rpcName) === false) return { supported: false, data: null };
+
+  const { data, error } = await db.rpc(rpcName, params);
+  if (!error) {
+    setCachedRpcCapability(rpcName, true);
+    return { supported: true, data };
+  }
+  if (isMissingRpcError(error)) {
+    setCachedRpcCapability(rpcName, false);
+    return { supported: false, data: null };
+  }
+  throw error;
+}
+
+async function resolveAtomicBalanceAdjustFlag(options) {
+  if (typeof options?.atomicRpc === 'boolean') return options.atomicRpc;
+  if (isAtomicRpcEnabled(options)) return true;
+  return getCachedRpcCapability('ledger_adjust_wallet_balance') === true;
+}
+
+async function executeWithOptionalColumnFallback(runQuery, fields, optionalColumns = []) {
+  const first = await runQuery(fields);
+  if (!first?.error || !isMissingColumnError(first.error)) return first;
+  const stripped = { ...fields };
+  let removedAny = false;
+  for (const col of optionalColumns) {
+    if (Object.prototype.hasOwnProperty.call(stripped, col)) {
+      delete stripped[col];
+      removedAny = true;
+    }
+  }
+  if (!removedAny) return first;
+  return runQuery(stripped);
+}
+
+/**
+ * Executes a single unified outbox operation against Supabase.
+ * Automatically prefers single-round-trip atomic SQL RPCs when installed
+ * and falls back seamlessly to trigger-safe REST + CAS writes otherwise.
+ */
+export async function sendOutboxOp(db, op, checkpoint = () => {}, options = {}) {
+  const atomicBalanceAdjust = await resolveAtomicBalanceAdjustFlag(options);
+
+  if (op.action === 'insert_tx') {
+    const payload = { ...op.payload, id: op.payload?.id || newEntryId() };
+    const hasStartedFallback = Boolean(op.balancesBefore || (op.appliedWallets && op.appliedWallets.length > 0));
+    if (!hasStartedFallback) {
+      const rpcRes = await tryAtomicRpc(db, 'ledger_commit_transaction', { p_tx: payload });
+      if (rpcRes.supported) return rpcRes.data;
+    }
+
+    try {
+      return await sendQueuedEntry(db, { ...op, payload }, checkpoint, { atomicRpc: atomicBalanceAdjust });
+    } catch (err) {
+      if (isMissingColumnError(err) && Object.prototype.hasOwnProperty.call(payload, 'to_amount')) {
+        const { to_amount: _omit, ...trimmed } = payload;
+        return sendQueuedEntry(db, { ...op, payload: trimmed }, checkpoint, { atomicRpc: atomicBalanceAdjust });
+      }
+      throw err;
+    }
+  }
+
+  if (op.action === 'update_tx') {
+    const fields = { ...(op.fields || {}) };
+    const rpcRes = await tryAtomicRpc(db, 'ledger_update_transaction', {
+      p_id: op.txId,
+      p_fields: fields
+    });
+    if (rpcRes.supported) return rpcRes.data;
+
+    const nonZeroDeltas = (op.balanceDeltas || []).filter(([, d]) => roundLedgerMoney(d) !== 0);
+    const balancesBefore = atomicBalanceAdjust ? {} : await readBalances(db, nonZeroDeltas);
+    const updateRes = await executeWithOptionalColumnFallback(
+      (patch) => db.from('transactions').update(patch).eq('id', op.txId).select().maybeSingle(),
+      fields,
+      ['to_amount']
+    );
+    if (updateRes.error) throw updateRes.error;
+    if (!updateRes.data) return null;
+
+    await commitBalanceUpdates(db, balancesBefore, nonZeroDeltas, null, {
+      allowTriggerNoop: true,
+      atomicRpc: atomicBalanceAdjust
+    });
+    return updateRes.data;
+  }
+
+  if (op.action === 'delete_tx') {
+    const rpcRes = await tryAtomicRpc(db, 'ledger_delete_transaction', { p_id: op.txId });
+    if (rpcRes.supported) return rpcRes.data;
+
+    const nonZeroDeltas = (op.reversalDeltas || []).filter(([, d]) => roundLedgerMoney(d) !== 0);
+    const balancesBefore = atomicBalanceAdjust ? {} : await readBalances(db, nonZeroDeltas);
+    const { data, error } = await db.from('transactions').delete().eq('id', op.txId).select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) return { deleted: false, alreadyDeleted: true };
+
+    await commitBalanceUpdates(db, balancesBefore, nonZeroDeltas, null, {
+      allowTriggerNoop: true,
+      atomicRpc: atomicBalanceAdjust
+    });
+    return { deleted: true };
+  }
+
+  if (op.action === 'patch_tx_shares') {
+    const updates = Array.isArray(op.updates) ? op.updates.filter((u) => u?.txId) : [];
+    if (updates.length === 0) return [];
+
+    const rpcRes = await tryAtomicRpc(db, 'ledger_batch_update_my_share', {
+      p_updates: updates.map((u) => ({ id: u.txId, my_share: u.nextMyShare }))
+    });
+    if (rpcRes.supported) return rpcRes.data;
+
+    for (let i = 0; i < updates.length; i += 4) {
+      const chunk = updates.slice(i, i + 4);
+      const results = await Promise.all(
+        chunk.map((u) => db.from('transactions').update({ my_share: u.nextMyShare }).eq('id', u.txId))
+      );
+      const failed = results.find((r) => r?.error);
+      if (failed?.error) throw failed.error;
+    }
+    return updates;
+  }
+
+  if (op.action === 'upsert_wallet') {
+    const fields = { ...(op.fields || {}) };
+    if (op.isNew) {
+      const upsertRes = await executeWithOptionalColumnFallback(
+        (payload) =>
+          db
+            .from('wallets')
+            .upsert({ ...payload, id: op.walletId }, { onConflict: 'id', ignoreDuplicates: true })
+            .select()
+            .maybeSingle(),
+        fields,
+        ['currency']
+      );
+      if (upsertRes.error) throw upsertRes.error;
+      if (upsertRes.data) return upsertRes.data;
+      const existing = await db.from('wallets').select('*').eq('id', op.walletId).maybeSingle();
+      if (existing.error) throw existing.error;
+      return existing.data || { id: op.walletId, ...fields };
+    }
+
+    const updateRes = await executeWithOptionalColumnFallback(
+      (patch) => db.from('wallets').update(patch).eq('id', op.walletId).select().maybeSingle(),
+      fields,
+      ['currency']
+    );
+    if (updateRes.error) throw updateRes.error;
+    return updateRes.data;
+  }
+
+  if (op.action === 'delete_wallet') {
+    const { error } = await db.from('wallets').delete().eq('id', op.walletId);
+    if (error) throw error;
+    return { deleted: true };
+  }
+
+  if (op.action === 'upsert_category') {
+    const fields = { ...(op.fields || {}) };
+    if (op.isNew) {
+      const { data, error } = await db
+        .from('categories')
+        .upsert({ ...fields, id: op.categoryId }, { onConflict: 'id', ignoreDuplicates: true })
+        .select()
+        .maybeSingle();
+      if (error) throw error;
+      if (data) return data;
+      const existing = await db.from('categories').select('*').eq('id', op.categoryId).maybeSingle();
+      if (existing.error) throw existing.error;
+      return existing.data || { id: op.categoryId, ...fields };
+    }
+
+    const { data, error } = await db.from('categories').update(fields).eq('id', op.categoryId).select().maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  if (op.action === 'delete_category') {
+    const { error } = await db.from('categories').delete().eq('id', op.categoryId);
+    if (error) throw error;
+    return { deleted: true };
+  }
+
+  if (op.action === 'sync_theme_prefs') {
+    if (typeof options.syncThemePrefs === 'function') {
+      return options.syncThemePrefs(op.snapshot);
+    }
+    return true;
+  }
+
+  if (op.action === 'sync_currency_prefs') {
+    if (typeof options.syncCurrencyPrefs === 'function') {
+      return options.syncCurrencyPrefs(op.snapshot);
+    }
+    return true;
+  }
+
+  throw new Error(`Unsupported outbox action: ${op.action}`);
 }
