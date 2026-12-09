@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import shortcutHandler, { __resetShortcutCachesForTest } from '../api/shortcut.js';
 import keepaliveHandler from '../api/keepalive.js';
 
-function withMockFetch(fn) {
+function withMockFetch(fn, metaOverride = null) {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (input, init) => {
@@ -17,11 +17,15 @@ function withMockFetch(fn) {
     calls.push({ url, body });
 
     if (url.endsWith('/rpc/shortcut_get_meta')) {
+      const metaPayload =
+        typeof metaOverride === 'function'
+          ? metaOverride(body, calls)
+          : metaOverride || {
+              wallets: ['UPI', 'Cash', 'HDFC Bank'],
+              categories: ['Food & Drinks', 'Groceries', 'Transport', 'Income & Allowance']
+            };
       return new Response(
-        JSON.stringify({
-          wallets: ['UPI', 'Cash', 'HDFC Bank'],
-          categories: ['Food & Drinks', 'Groceries', 'Transport', 'Income & Allowance']
-        }),
+        JSON.stringify(metaPayload),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -204,4 +208,116 @@ test('api/shortcut enforces rate limit when enabled and api/keepalive checks met
   });
 
   process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
+});
+
+test('api/shortcut does not resurrect deleted default categories when user has custom categories', async () => {
+  process.env.VITE_SUPABASE_URL = 'http://mock-test.supabase.local';
+  process.env.VITE_SUPABASE_ANON_KEY = 'mock-anon-key';
+  process.env.SHORTCUT_RATE_LIMIT_MAX = '0';
+  __resetShortcutCachesForTest();
+
+  const customExpense = ['Coffee', 'Commute', 'Rent', 'Books'];
+  const customIncome = ['Freelance'];
+  const customAll = [...customExpense, ...customIncome];
+
+  // 1. Updated shortcut_get_meta payload (expense_categories + income_categories)
+  await withMockFetch(
+    async (calls) => {
+      const rMeta = makeRes();
+      await shortcutHandler({ method: 'GET', headers: {}, query: { token: 'custom-tok' }, readableEnded: true }, rMeta);
+      assert.equal(rMeta.statusCode, 200);
+      assert.deepEqual(rMeta.body.categories, customAll);
+      assert.deepEqual(rMeta.body.Categories, customAll);
+      assert.deepEqual(rMeta.body.category, customAll);
+      assert.deepEqual(rMeta.body.Category, customAll);
+      assert.deepEqual(rMeta.body.Expense, customExpense);
+      assert.deepEqual(rMeta.body.expense, customExpense);
+      assert.deepEqual(rMeta.body.Income, customIncome);
+      assert.deepEqual(rMeta.body.income, customIncome);
+
+      const rIncomePost = makeRes();
+      await shortcutHandler(
+        {
+          method: 'POST',
+          headers: { 'x-shortcut-token': 'custom-tok' },
+          query: {},
+          body: { amount: 1200, wallet: 'UPI', type: 'income' },
+          readableEnded: true
+        },
+        rIncomePost
+      );
+      assert.equal(rIncomePost.statusCode, 200);
+      assert.equal(calls.at(-1).body.p_category_name, 'Freelance');
+
+      const rExpenseShort = makeRes();
+      await shortcutHandler(
+        { method: 'GET', headers: {}, query: { token: 'custom-tok', q: '150 cash' }, readableEnded: true },
+        rExpenseShort
+      );
+      assert.equal(rExpenseShort.statusCode, 200);
+      assert.equal(calls.at(-1).body.p_category_name, 'Coffee');
+    },
+    {
+      currency: '₹',
+      wallets: ['UPI', 'Cash'],
+      categories: customAll,
+      expense_categories: customExpense,
+      income_categories: customIncome
+    }
+  );
+
+  // 2. Legacy shortcut_get_meta payload (only categories array, 5 custom expense categories, no defaults)
+  __resetShortcutCachesForTest();
+  const fiveCustomOnly = ['Coffee', 'Commute', 'Rent', 'Books', 'Gym'];
+  await withMockFetch(
+    async (calls) => {
+      const rMeta = makeRes();
+      await shortcutHandler({ method: 'GET', headers: {}, query: { token: 'legacy-tok' }, readableEnded: true }, rMeta);
+      assert.equal(rMeta.statusCode, 200);
+      assert.deepEqual(rMeta.body.categories, fiveCustomOnly);
+      assert.deepEqual(rMeta.body.Expense, fiveCustomOnly);
+      assert.deepEqual(rMeta.body.Income, []);
+      assert.deepEqual(rMeta.body.income, []);
+
+      const rIncomeShort = makeRes();
+      await shortcutHandler(
+        { method: 'GET', headers: {}, query: { token: 'legacy-tok', q: 'cash +500' }, readableEnded: true },
+        rIncomeShort
+      );
+      assert.equal(rIncomeShort.statusCode, 200);
+      assert.equal(calls.at(-1).body.p_category_name, '');
+      assert.equal(calls.at(-1).body.p_note, '');
+    },
+    {
+      currency: '₹',
+      wallets: ['UPI', 'Cash'],
+      categories: fiveCustomOnly
+    }
+  );
+
+  // 3. Explicit empty categories [] stays empty; omitted categories falls back to defaults
+  __resetShortcutCachesForTest();
+  await withMockFetch(
+    async () => {
+      const rEmpty = makeRes();
+      await shortcutHandler({ method: 'GET', headers: {}, query: { token: 'empty-tok' }, readableEnded: true }, rEmpty);
+      assert.equal(rEmpty.statusCode, 200);
+      assert.deepEqual(rEmpty.body.categories, []);
+      assert.deepEqual(rEmpty.body.Expense, []);
+      assert.deepEqual(rEmpty.body.Income, []);
+    },
+    { currency: '₹', wallets: ['Cash'], categories: [], expense_categories: [], income_categories: [] }
+  );
+
+  __resetShortcutCachesForTest();
+  await withMockFetch(
+    async () => {
+      const rFallback = makeRes();
+      await shortcutHandler({ method: 'GET', headers: {}, query: { token: 'missing-tok' }, readableEnded: true }, rFallback);
+      assert.equal(rFallback.statusCode, 200);
+      assert.ok(rFallback.body.Expense.includes('Food & Drinks'));
+      assert.deepEqual(rFallback.body.Income, ['Income & Allowance']);
+    },
+    { currency: '₹', wallets: ['Cash'] }
+  );
 });

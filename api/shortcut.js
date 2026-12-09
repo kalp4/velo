@@ -315,20 +315,75 @@ function normalizeTransactionType(rawType, queryText = '', amountPick = null) {
     : 'expense';
 }
 
-function mergeKnownCategories(metaCategories) {
-  const list = Array.isArray(metaCategories)
-    ? metaCategories.map((c) => (typeof c === 'object' && c !== null ? c.name : String(c))).filter(Boolean)
-    : [];
-  const seen = new Set(list.map(normalizeForComparison));
+function extractCategoryName(entry) {
+  if (entry === undefined || entry === null) return '';
+  const raw = typeof entry === 'object' ? entry.name : entry;
+  return String(raw ?? '').trim();
+}
 
-  for (const fallback of DEFAULT_CATEGORIES) {
-    const key = normalizeForComparison(fallback);
-    if (!seen.has(key)) {
-      list.push(fallback);
-      seen.add(key);
-    }
+function dedupeCategoryNames(items) {
+  if (!Array.isArray(items)) return [];
+  const seen = new Set();
+  const list = [];
+  for (const item of items) {
+    const name = extractCategoryName(item);
+    if (!name) continue;
+    const key = normalizeForComparison(name) || name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(name);
   }
   return list;
+}
+
+function buildCategoryCatalog(data) {
+  const hasExplicitTypedLists =
+    Array.isArray(data?.expense_categories) || Array.isArray(data?.income_categories);
+
+  if (hasExplicitTypedLists) {
+    const expenseCategories = dedupeCategoryNames(data.expense_categories);
+    const incomeCategories = dedupeCategoryNames(data.income_categories);
+    const categories = Array.isArray(data?.categories)
+      ? dedupeCategoryNames([...data.categories, ...expenseCategories, ...incomeCategories])
+      : dedupeCategoryNames([...expenseCategories, ...incomeCategories]);
+    return { categories, expenseCategories, incomeCategories };
+  }
+
+  // Only fall back to built-in defaults when the RPC omitted categories altogether;
+  // an explicit array (even empty or custom-only) reflects the user's actual categories.
+  if (!Array.isArray(data?.categories)) {
+    const categories = [...DEFAULT_CATEGORIES];
+    return {
+      categories,
+      expenseCategories: categories.filter((c) => !INCOME_CATEGORY_PATTERN.test(String(c))),
+      incomeCategories: categories.filter((c) => INCOME_CATEGORY_PATTERN.test(String(c)))
+    };
+  }
+
+  const categories = dedupeCategoryNames(data.categories);
+  const typedExpenses = [];
+  const typedIncomes = [];
+  let hasExplicitEntryTypes = false;
+
+  for (const entry of data.categories) {
+    if (entry && typeof entry === 'object' && (entry.type === 'expense' || entry.type === 'income')) {
+      hasExplicitEntryTypes = true;
+      const name = extractCategoryName(entry);
+      if (!name) continue;
+      if (entry.type === 'income') typedIncomes.push(name);
+      else typedExpenses.push(name);
+    }
+  }
+
+  return {
+    categories,
+    expenseCategories: hasExplicitEntryTypes
+      ? dedupeCategoryNames(typedExpenses)
+      : categories.filter((c) => !INCOME_CATEGORY_PATTERN.test(String(c))),
+    incomeCategories: hasExplicitEntryTypes
+      ? dedupeCategoryNames(typedIncomes)
+      : categories.filter((c) => INCOME_CATEGORY_PATTERN.test(String(c)))
+  };
 }
 
 function findExactOrPartialMatch(candidate, items) {
@@ -373,7 +428,23 @@ function resolveAccount(payload, payloadValues, dbAccounts) {
   return { account: dbAccounts[0] || 'UPI', matched: true };
 }
 
-function resolveCategory(payload, payloadValues, dbCategories, matchedAccount, type) {
+function resolveCategory(payload, payloadValues, meta, matchedAccount, type) {
+  const allCategories = Array.isArray(meta) ? meta : meta?.categories || [];
+  const typedCategories = Array.isArray(meta)
+    ? allCategories
+    : type === 'income'
+    ? meta?.incomeCategories || []
+    : meta?.expenseCategories || [];
+  const searchLists = typedCategories.length > 0 ? [typedCategories, allCategories] : [allCategories];
+
+  const matchCategory = (text) => {
+    for (const list of searchLists) {
+      const hit = findExactOrPartialMatch(text, list);
+      if (hit) return hit;
+    }
+    return '';
+  };
+
   const isIgnoredToken = (text) =>
     normalizeForComparison(text) === normalizeForComparison(matchedAccount) ||
     EXPENSE_TOKEN_PATTERN.test(text) ||
@@ -383,7 +454,7 @@ function resolveCategory(payload, payloadValues, dbCategories, matchedAccount, t
     if (!isScalarCandidate(payload[key])) continue;
     const text = String(unwrapSingleElement(payload[key])).trim();
     if (isIgnoredToken(text)) continue;
-    const match = findExactOrPartialMatch(text, dbCategories);
+    const match = matchCategory(text);
     return { category: match || text, matched: Boolean(match) };
   }
 
@@ -391,20 +462,21 @@ function resolveCategory(payload, payloadValues, dbCategories, matchedAccount, t
     if (!isScalarCandidate(val)) continue;
     const text = String(unwrapSingleElement(val)).trim();
     if (isIgnoredToken(text) || parsePositiveMoney(text) > 0) continue;
-    const match = findExactOrPartialMatch(text, dbCategories);
+    const match = matchCategory(text);
     if (match) return { category: match, matched: true };
   }
 
   if (type === 'income') {
-    return {
-      category: dbCategories.find((c) => INCOME_CATEGORY_PATTERN.test(String(c))) || 'Income & Allowance',
-      matched: true
-    };
+    const fallback = Array.isArray(meta)
+      ? allCategories.find((c) => INCOME_CATEGORY_PATTERN.test(String(c))) || ''
+      : typedCategories[0] || '';
+    return { category: fallback, matched: true };
   }
-  return {
-    category: dbCategories.find((c) => !INCOME_CATEGORY_PATTERN.test(String(c))) || dbCategories[0] || 'Food & Drinks',
-    matched: true
-  };
+
+  const fallback = Array.isArray(meta)
+    ? allCategories.find((c) => !INCOME_CATEGORY_PATTERN.test(String(c))) || allCategories[0] || ''
+    : typedCategories[0] || '';
+  return { category: fallback, matched: true };
 }
 
 function formatSummaryBanner(data, fallbackAmount, fallbackAccount, selectedCategory, type = 'expense') {
@@ -452,8 +524,16 @@ async function fetchShortcutMetadata(supabase, token, { useCache = false } = {})
   if (data?.error) return { status: 401, error: data.error };
 
   const accounts = Array.isArray(data?.wallets) && data.wallets.length > 0 ? data.wallets : ['UPI', 'Cash'];
-  const categories = mergeKnownCategories(data?.categories);
-  const result = { status: 200, raw: data, accounts, categories, fromCache: false };
+  const { categories, expenseCategories, incomeCategories } = buildCategoryCatalog(data);
+  const result = {
+    status: 200,
+    raw: data,
+    accounts,
+    categories,
+    expenseCategories,
+    incomeCategories,
+    fromCache: false
+  };
 
   if (META_CACHE_TTL_MS > 0) {
     if (metaCache.size >= META_CACHE_MAX) {
@@ -618,7 +698,7 @@ export default async function handler(req, res) {
     }
 
     let accountPick = resolveAccount(payload, payloadValues, meta.accounts);
-    let categoryPick = resolveCategory(payload, payloadValues, meta.categories, accountPick.account, resolvedType);
+    let categoryPick = resolveCategory(payload, payloadValues, meta, accountPick.account, resolvedType);
 
     // Refresh stale metadata cache once if a user-provided account or category did not match.
     if (meta.fromCache && (!accountPick.matched || !categoryPick.matched)) {
@@ -626,7 +706,7 @@ export default async function handler(req, res) {
       if (!freshMeta.error) {
         meta = freshMeta;
         accountPick = resolveAccount(payload, payloadValues, meta.accounts);
-        categoryPick = resolveCategory(payload, payloadValues, meta.categories, accountPick.account, resolvedType);
+        categoryPick = resolveCategory(payload, payloadValues, meta, accountPick.account, resolvedType);
       }
     }
 
@@ -688,7 +768,15 @@ export default async function handler(req, res) {
           .trim();
       }
 
-      const sortedCategories = [...activeMeta.categories].sort((a, b) => String(b).length - String(a).length);
+      const primaryCats =
+        resolvedType === 'income' ? activeMeta.incomeCategories : activeMeta.expenseCategories;
+      const primarySet = new Set(primaryCats);
+      const sortedCategories = [
+        ...[...primaryCats].sort((a, b) => String(b).length - String(a).length),
+        ...activeMeta.categories
+          .filter((c) => !primarySet.has(c))
+          .sort((a, b) => String(b).length - String(a).length)
+      ];
       let matchedFull = false;
       const foundCategory = sortedCategories.find((cat) => {
         const fullClean = normalizeForComparison(cat);
@@ -722,10 +810,8 @@ export default async function handler(req, res) {
       } else {
         matchedCat =
           resolvedType === 'income'
-            ? activeMeta.categories.find((c) => INCOME_CATEGORY_PATTERN.test(String(c))) || 'Income & Allowance'
-            : activeMeta.categories.find((c) => !INCOME_CATEGORY_PATTERN.test(String(c))) ||
-              activeMeta.categories[0] ||
-              'Food & Drinks';
+            ? activeMeta.incomeCategories[0] || ''
+            : activeMeta.expenseCategories[0] || '';
       }
 
       return {
@@ -764,10 +850,8 @@ export default async function handler(req, res) {
     const meta = await fetchShortcutMetadata(supabase, cleanToken, { useCache: false });
     if (meta.error) return res.status(meta.status).json({ error: meta.error });
 
-    const expenseCategories = meta.categories.filter((c) => !INCOME_CATEGORY_PATTERN.test(String(c)));
-    const incomeCategories = meta.categories.filter((c) => INCOME_CATEGORY_PATTERN.test(String(c)));
-    const resolvedExpenses = expenseCategories.length > 0 ? expenseCategories : meta.categories;
-    const resolvedIncome = incomeCategories.length > 0 ? incomeCategories : ['Income & Allowance', ...meta.categories];
+    const resolvedExpenses = meta.expenseCategories;
+    const resolvedIncome = meta.incomeCategories;
 
     return res.status(200).json({
       ...(typeof meta.raw === 'object' && meta.raw !== null ? meta.raw : {}),
