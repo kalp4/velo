@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ACCOUNT_COLORS, getContrastInkColor } from '../constants';
 import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode, roundForCurrency } from '../currencies';
-import { formatTimeOnly, getCategoryAccentColor, getTransferReceiveAmount, isSettlementTx } from '../analytics';
+import {
+  formatTimeOnly,
+  getCategoryAccentColor,
+  getCurrencyBucketAmount,
+  getTransferReceiveAmount,
+  isSettlementTx
+} from '../analytics';
 import { playQuickChip } from '../sounds';
 import { EmptyState, SegmentedControl, SelectionChip } from './Controls';
 
@@ -66,7 +72,10 @@ export function AccountsTab({
       return entries.map((e) => `${getCurrencyMeta(e.currency).symbol}••••`).join(' · ');
     }
     return entries
-      .map((e) => `${e.amount > 0 ? prefix : ''}${formatCurrencyAmount(e.amount, e.currency, { signed: !prefix })}`)
+      .map((e) => {
+        const amt = getCurrencyBucketAmount(e);
+        return `${amt > 0 ? prefix : ''}${formatCurrencyAmount(amt, e.currency, { signed: !prefix })}`;
+      })
       .join(' + ');
   };
 
@@ -102,7 +111,7 @@ export function AccountsTab({
   const effectiveSettleMeta = getCurrencyMeta(effectiveSettleCurrency);
   const effectiveSettleStep =
     effectiveSettleMeta.decimals === 0 ? '1' : effectiveSettleMeta.decimals === 3 ? '0.001' : '0.01';
-  const effectiveSettlePendingAmt = effectiveSettlePending?.amount || 0;
+  const effectiveSettlePendingAmt = getCurrencyBucketAmount(effectiveSettlePending);
   const parsedPersonSettleAmt = roundForCurrency(
     parseFloat(settleAmountInput) || 0,
     effectiveSettleCurrency
@@ -122,6 +131,7 @@ export function AccountsTab({
   const activeClearEntry =
     selectedPerson?.pendingByCurrency?.find((c) => c.currency === activeClearCurrency) ||
     (selectedPerson ? { currency: activeClearCurrency, amount: selectedPerson.pendingOwed } : null);
+  const activeClearAmount = getCurrencyBucketAmount(activeClearEntry);
 
   const renderSplitBanner = (visibilityClass) =>
     (splitSummary?.totalPendingOwed > 0 || activitySplitOnly || personBalances.length > 0) && (
@@ -262,9 +272,10 @@ export function AccountsTab({
                         accounts.find((w) => w.id === resolvedWalletId)?.currency || selectedPersonPrimaryCurrency,
                         baseHome
                       );
-                      const pendingAmt =
-                        selectedPerson.pendingByCurrency?.find((c) => c.currency === walletCurr)?.amount ??
-                        selectedPerson.pendingOwed;
+                      const pendingEntry = selectedPerson.pendingByCurrency?.find((c) => c.currency === walletCurr);
+                      const pendingAmt = pendingEntry
+                        ? getCurrencyBucketAmount(pendingEntry)
+                        : selectedPerson.pendingOwed;
                       setSettleAmountInput(String(pendingAmt || ''));
                       setSettlingPersonKey((prev) => (prev === selectedPerson.key ? null : selectedPerson.key));
                     }}
@@ -295,7 +306,7 @@ export function AccountsTab({
                         <span>{getCurrencyMeta(c.currency).flag}</span>
                         <span>{c.currency}</span>
                         <span className="tabular-nums opacity-80">
-                          {formatMoney(c.amount, c.currency, { signed: false })}
+                          {formatMoney(getCurrencyBucketAmount(c), c.currency, { signed: false })}
                         </span>
                       </SelectionChip>
                     ))}
@@ -304,7 +315,7 @@ export function AccountsTab({
                 <p className={`text-[10.5px] font-medium text-center leading-snug ${theme.textMuted}`}>
                   Marks {selectedPerson.name} clear &amp; adds{' '}
                   <span className={`font-display font-bold tabular-nums ${theme.textPrimary}`}>
-                    {formatMoney(activeClearEntry.amount, activeClearCurrency, { signed: false })}
+                    {formatMoney(activeClearAmount, activeClearCurrency, { signed: false })}
                   </span>{' '}
                   remaining to your share.
                 </p>
@@ -316,7 +327,7 @@ export function AccountsTab({
                   }}
                   className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
                 >
-                  ✓ Confirm Clear · Mine +{formatMoney(activeClearEntry.amount, activeClearCurrency, { signed: false })}
+                  ✓ Confirm Clear · Mine +{formatMoney(activeClearAmount, activeClearCurrency, { signed: false })}
                 </button>
               </div>
             )}
@@ -336,8 +347,8 @@ export function AccountsTab({
                           playQuickChip();
                           setSettleWalletId(w.id);
                           if (wCurr !== effectiveSettleCurrency) {
-                            const nextPending =
-                              selectedPerson.pendingByCurrency?.find((c) => c.currency === wCurr)?.amount ?? '';
+                            const nextEntry = selectedPerson.pendingByCurrency?.find((c) => c.currency === wCurr);
+                            const nextPending = nextEntry ? getCurrencyBucketAmount(nextEntry) : '';
                             setSettleAmountInput(String(nextPending));
                           }
                         }}

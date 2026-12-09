@@ -7,6 +7,7 @@ import {
   computeSplitShareFromPreset,
   computeSplitSummary,
   formatNoteWithSplitTag,
+  getCurrencyBucketAmount,
   getPersonalExpenseAmount,
   isSettlementTx,
   isSplitExpense,
@@ -310,10 +311,42 @@ test('computeSplitSummary keeps pending split totals isolated by source wallet c
   const alexUsd = alex.pendingByCurrency.find((c) => c.currency === 'USD');
   assert.equal(alexInr?.pendingOwed, 500);
   assert.equal(alexUsd?.pendingOwed, 40);
+  assert.equal(alexInr?.amount, 500);
+  assert.equal(alexUsd?.amount, 40);
+  assert.equal(getCurrencyBucketAmount(alexInr), 500);
+  assert.equal(getCurrencyBucketAmount(alexUsd), 40);
   assert.deepEqual(alexInr?.pendingTxIds, ['tx-inr']);
   assert.deepEqual(alexUsd?.pendingTxIds, ['tx-usd']);
   assert.equal(summary.pendingByCurrency.find((c) => c.currency === 'INR')?.amount, 500);
   assert.equal(summary.pendingByCurrency.find((c) => c.currency === 'USD')?.amount, 40);
+});
+
+test('person.pendingByCurrency exposes non-zero amount alongside pendingOwed and getCurrencyBucketAmount resolves both', () => {
+  const nowIso = new Date().toISOString();
+  const splitShare = computeSplitShareFromPreset(110, { enabled: true, mode: 'fraction', divisor: 2 }, 'INR');
+  assert.deepEqual(splitShare, { isSplit: true, myShare: 55, owed: 55, invalid: false });
+
+  const tx = {
+    id: 'tx-55-owed',
+    type: 'expense',
+    wallet_id: 'w-upi',
+    category_id: 'cat-food',
+    amount: 110,
+    my_share: splitShare.myShare,
+    note: 'Snacks [with:Rahul]',
+    created_at: nowIso
+  };
+  const summary = computeSplitSummary([tx], mockWallets, 'INR');
+  const rahul = summary.personBalances.find((p) => p.key === 'rahul');
+  assert.ok(rahul);
+  assert.equal(rahul.pendingOwed, 55);
+  assert.equal(rahul.pendingByCurrency.length, 1);
+  assert.equal(rahul.pendingByCurrency[0].pendingOwed, 55);
+  assert.equal(rahul.pendingByCurrency[0].amount, 55);
+  assert.equal(getCurrencyBucketAmount(rahul.pendingByCurrency[0]), 55);
+  assert.equal(getCurrencyBucketAmount({ currency: 'INR', pendingOwed: 55 }), 55);
+  assert.equal(getCurrencyBucketAmount({ currency: 'INR', amount: 55 }), 55);
+  assert.equal(getCurrencyBucketAmount(null), 0);
 });
 
 test('computeClearedMyShare absorbs remaining due into my_share and updates summary & Insights accurately', () => {

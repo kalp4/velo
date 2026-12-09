@@ -26,6 +26,11 @@ const SLIDING_WINDOWS = {
   '90d': { offsetDays: 89, label: 'Last 90 Days', daysCount: 90 }
 };
 
+/** Resolve the numeric amount from a currency bucket (`amount` or `pendingOwed`). */
+export function getCurrencyBucketAmount(entry) {
+  return Number(entry?.amount ?? entry?.pendingOwed ?? 0) || 0;
+}
+
 export function roundMoney(value, decimals = 2) {
   const num = Number(value) || 0;
   const factor = 10 ** decimals;
@@ -287,7 +292,9 @@ export function computeSplitSummary(transactions = [], wallets = [], homeCurrenc
   const personBalances = Array.from(personBuckets.values())
     .map(({ _currencyMap, ...rest }) => {
       const byCurrency = Array.from(_currencyMap.values());
-      const pendingByCurrency = byCurrency.filter((c) => c.pendingOwed > 0);
+      const pendingByCurrency = byCurrency
+        .filter((c) => c.pendingOwed > 0)
+        .map((c) => ({ ...c, amount: c.pendingOwed }));
       const primaryCurrency = pendingByCurrency[0]?.currency || byCurrency[0]?.currency || rest.currency;
       return {
         ...rest,

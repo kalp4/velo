@@ -9,7 +9,13 @@ import {
   normalizeCurrencyCode,
   roundForCurrency
 } from '../currencies';
-import { formatDayGroupLabel, getCategoryAccentColor, getPersonalExpenseAmount, isSplitExpense } from '../analytics';
+import {
+  formatDayGroupLabel,
+  getCategoryAccentColor,
+  getCurrencyBucketAmount,
+  getPersonalExpenseAmount,
+  isSplitExpense
+} from '../analytics';
 import { playQuickChip } from '../sounds';
 import { CurrencySearchPanel, EmptyState, SegmentedControl, SelectionChip } from './Controls';
 
@@ -284,7 +290,11 @@ export function InsightsTab({
       (splitSummary?.personBalances || [])
         .map((person) => {
           const curEntry = (person.pendingByCurrency || []).find((c) => c.currency === activeCurrency);
-          const pending = curEntry ? curEntry.amount : availableCurrencies.length <= 1 ? person.pendingOwed : 0;
+          const pending = curEntry
+            ? getCurrencyBucketAmount(curEntry)
+            : availableCurrencies.length <= 1
+            ? person.pendingOwed
+            : 0;
           return { ...person, activePending: pending };
         })
         .filter((p) => p.activePending > 0),
