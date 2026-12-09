@@ -1110,7 +1110,7 @@ function buildCashFlowSankey(totalIncome, totalExpense, netFlow, incomeBreakdown
       sources.push({
         id: 'src-other',
         name: 'Other Income',
-        icon: '💰',
+        icon: 'wallet',
         amount: remIncome,
         sharePct: Math.round((remIncome / pool) * 100),
         color: '#34D399'
@@ -1123,7 +1123,7 @@ function buildCashFlowSankey(totalIncome, totalExpense, netFlow, incomeBreakdown
     sources.push({
       id: 'src-reserves',
       name: totalIncome > 0 ? 'From Savings' : 'Cash Reserves',
-      icon: '🏦',
+      icon: 'landmark',
       amount: deficit,
       sharePct: Math.round((deficit / pool) * 100),
       color: '#FFB800'
@@ -1136,7 +1136,7 @@ function buildCashFlowSankey(totalIncome, totalExpense, netFlow, incomeBreakdown
     targets.push({
       id: 'tgt-savings',
       name: 'Net Saved',
-      icon: '🌱',
+      icon: 'sprout',
       amount: surplus,
       sharePct: Math.round((surplus / pool) * 100),
       color: '#00E676',
@@ -1164,7 +1164,7 @@ function buildCashFlowSankey(totalIncome, totalExpense, netFlow, incomeBreakdown
     targets.push({
       id: 'tgt-other',
       name: 'Other Spend',
-      icon: '📦',
+      icon: 'package',
       amount: remSpend,
       sharePct: Math.round((remSpend / pool) * 100),
       color: '#94A3B8',
@@ -1337,10 +1337,10 @@ export function computeAnalytics({
   }
 
   const timeOfDayMap = {
-    morning: { id: 'morning', label: 'Morning', sub: '6am–12pm', icon: '🌅', amount: 0, count: 0, color: '#FFB800' },
-    afternoon: { id: 'afternoon', label: 'Afternoon', sub: '12pm–5pm', icon: '☀️', amount: 0, count: 0, color: '#FF7A2F' },
-    evening: { id: 'evening', label: 'Evening', sub: '5pm–10pm', icon: '🌆', amount: 0, count: 0, color: '#FF5470' },
-    night: { id: 'night', label: 'Late Night', sub: '10pm–6am', icon: '🌙', amount: 0, count: 0, color: '#A78BFA' }
+    morning: { id: 'morning', label: 'Morning', sub: '6am–12pm', icon: 'sunrise', amount: 0, count: 0, color: '#FFB800' },
+    afternoon: { id: 'afternoon', label: 'Afternoon', sub: '12pm–5pm', icon: 'sun', amount: 0, count: 0, color: '#FF7A2F' },
+    evening: { id: 'evening', label: 'Evening', sub: '5pm–10pm', icon: 'sunset', amount: 0, count: 0, color: '#FF5470' },
+    night: { id: 'night', label: 'Late Night', sub: '10pm–6am', icon: 'moon', amount: 0, count: 0, color: '#A78BFA' }
   };
 
   const microCut = activeCurrencyMeta.decimals === 0 ? 1000 : activeCurrency === 'INR' ? 100 : 15;
@@ -1418,7 +1418,7 @@ export function computeAnalytics({
             rec = {
               key: rKey,
               name: trimmed,
-              icon: category?.icon || '🔁',
+              icon: category?.icon || 'repeat',
               color: getCategoryAccentColor(category, recurringGroups.size),
               entries: []
             };
@@ -1564,7 +1564,7 @@ export function computeAnalytics({
           name: trimmedNote,
           amount: 0,
           count: 0,
-          categoryIcon: category?.icon || '💸',
+          categoryIcon: category?.icon || 'arrow-up-right',
           lastTs: ts
         };
         merchantMap.set(mKey, merchant);
@@ -1765,7 +1765,7 @@ export function computeAnalytics({
       return {
         id: categoryId,
         name: cat?.name || 'Other',
-        icon: cat?.icon || '💸',
+        icon: cat?.icon || 'arrow-up-right',
         amount,
         prevAmount,
         deltaAmount: previousWindow ? roundMoney(amount - prevAmount, activeDecimals) : null,
@@ -1796,7 +1796,7 @@ export function computeAnalytics({
           return {
             id: cat.id,
             name: cat.name,
-            icon: cat.icon || '💸',
+            icon: cat.icon || 'arrow-up-right',
             spent,
             limit,
             remaining,
@@ -1822,7 +1822,7 @@ export function computeAnalytics({
       return {
         id: accountId,
         name: account?.name || 'Account',
-        icon: account?.icon || '💳',
+        icon: account?.icon || 'credit-card',
         color: account?.color || WALLET_COLORS[index % WALLET_COLORS.length],
         amount,
         pct: totalExpense > 0 ? Math.round((amount / totalExpense) * 100) : 0
@@ -1838,7 +1838,7 @@ export function computeAnalytics({
       return {
         id: accountId,
         name: account?.name || 'Account',
-        icon: account?.icon || '💳',
+        icon: account?.icon || 'credit-card',
         color: account?.color || WALLET_COLORS[index % WALLET_COLORS.length],
         outflow: roundMoney(flow.outflow, activeDecimals),
         personalSpend: roundMoney(flow.personalSpend, activeDecimals),
@@ -1858,7 +1858,7 @@ export function computeAnalytics({
       return {
         id: categoryId,
         name: cat?.name || 'Other Income',
-        icon: cat?.icon || '💰',
+        icon: cat?.icon || 'wallet',
         amount,
         count: incomeCatCounts[categoryId] || 0,
         pct: totalIncome > 0 ? Math.round((amount / totalIncome) * 100) : 0,
@@ -1902,7 +1902,7 @@ export function computeAnalytics({
   const smartInsights = [];
   if (longestNoSpendStreak >= 2) {
     smartInsights.push({
-      icon: '🔥',
+      icon: 'flame',
       title: `${longestNoSpendStreak}-Day Zero-Spend Streak`,
       detail:
         currentNoSpendStreak > 0
@@ -1911,14 +1911,14 @@ export function computeAnalytics({
     });
   } else if (noSpendDays > 0 && effectiveDays >= 3) {
     smartInsights.push({
-      icon: '🛡️',
+      icon: 'shield-check',
       title: `${noSpendDays} Zero-Spend ${noSpendDays === 1 ? 'Day' : 'Days'}`,
       detail: `${noSpendPct}% of this ${effectiveDays}-day period recorded zero expenses.`
     });
   }
   if (weekendVsWeekday.weekendRatio && weekendVsWeekday.weekendRatio >= 1.35 && weekendCount >= 2) {
     smartInsights.push({
-      icon: '🎉',
+      icon: 'party-popper',
       title: `Weekend Surge (${weekendVsWeekday.weekendRatio}×)`,
       detail: `Weekend daily spend averages ${weekendVsWeekday.weekendRatio}× higher than Mon–Fri.`
     });
@@ -1947,7 +1947,7 @@ export function computeAnalytics({
   }
   if (paretoTop20PctShare >= 55 && expenseCount >= 5) {
     smartInsights.push({
-      icon: '⚖️',
+      icon: 'scale',
       title: `Concentrated Spend (${paretoTop20PctShare}%)`,
       detail: `Your largest purchases drive ${paretoTop20PctShare}% of total spend.`
     });

@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { ChevronRight, RotateCw, Volume2, VolumeX, X } from 'lucide-react';
+import { getContrastInkColor } from '../constants';
 import { formatCurrencyAmount, getCurrencyMeta } from '../currencies';
 import { getCategoryAccentColor } from '../analytics';
 import { playQuickChip } from '../sounds';
+import { AppIcon, CurrencyBadge } from './AppIcon';
 import { CurrencyPicker, ProgressBar, SegmentedControl, SelectionChip } from './Controls';
 
 const THEME_OPTIONS = [
@@ -11,8 +14,26 @@ const THEME_OPTIONS = [
 ];
 
 const SOUND_OPTIONS = [
-  { id: true, label: '🔊 On' },
-  { id: false, label: '🔇 Muted' }
+  {
+    id: true,
+    ariaLabel: 'Sound effects on',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <Volume2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span>On</span>
+      </span>
+    )
+  },
+  {
+    id: false,
+    ariaLabel: 'Sound effects muted',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <VolumeX className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span>Muted</span>
+      </span>
+    )
+  }
 ];
 
 const SETTINGS_SECTIONS = [
@@ -143,7 +164,7 @@ export function SettingsTab({
                 />
               </span>
               <span>Themes</span>
-              <span aria-hidden="true">›</span>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-75" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -179,9 +200,16 @@ export function SettingsTab({
                   playQuickChip();
                   setHomeCurrencyExpanded((prev) => !prev);
                 }}
-                className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold shrink-0 tactile-press ${theme.well} ${theme.textAccent}`}
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-display font-bold inline-flex items-center gap-1.5 shrink-0 tactile-press ${theme.well} ${theme.textAccent}`}
               >
-                {homeCurrencyMeta.flag} {homeCurrencyMeta.code} ({homeCurrencyMeta.symbol})
+                <CurrencyBadge
+                  code={homeCurrencyMeta.code}
+                  symbol={homeCurrencyMeta.symbol}
+                  variant="symbol"
+                  size="xs"
+                  theme={theme}
+                />
+                <span>{homeCurrencyMeta.code}</span>
               </button>
             </div>
             <CurrencyPicker
@@ -303,7 +331,7 @@ export function SettingsTab({
                 }`}
                 title="Regenerate Token"
               >
-                <span className={isRotatingToken ? 'inline-block animate-spin' : ''}>↻</span>
+                <RotateCw className={`w-3.5 h-3.5 ${isRotatingToken ? 'animate-spin' : ''}`} aria-hidden="true" />
               </button>
               </div>
             </div>
@@ -344,12 +372,17 @@ export function SettingsTab({
                       onClick={() => onOpenEditCategory(category)}
                       className="flex items-center gap-2.5 min-w-[140px] flex-1 text-left cursor-pointer tactile-press"
                     >
-                      <span
-                        className={`w-8 h-8 rounded-2xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}
-                        style={{ backgroundColor: getCategoryAccentColor(category, index) }}
-                      >
-                        {category.icon}
-                      </span>
+                    {(() => {
+                      const badgeColor = getCategoryAccentColor(category, index);
+                      return (
+                        <span
+                          className={`w-8 h-8 rounded-2xl flex items-center justify-center shrink-0 ${theme.iconBadge}`}
+                          style={{ backgroundColor: badgeColor, color: getContrastInkColor(badgeColor, theme.isDark) }}
+                        >
+                          <AppIcon icon={category.icon} fallback="circle-dollar-sign" className="w-4 h-4" />
+                        </span>
+                      );
+                    })()}
                       <div className="min-w-0">
                         <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>{category.name}</p>
                         <p className={`text-[11px] font-semibold capitalize ${usagePct > 100 ? theme.expenseText : theme.textMuted}`}>
@@ -381,7 +414,7 @@ export function SettingsTab({
                           pendingDeleteId === category.id ? theme.dangerBtn : `${theme.textMuted} ${theme.expenseHoverText}`
                         }`}
                       >
-                        {pendingDeleteId === category.id ? 'Confirm' : '✕'}
+                        {pendingDeleteId === category.id ? 'Confirm' : <X className="w-3.5 h-3.5" aria-hidden="true" />}
                       </button>
                     </div>
                   </div>

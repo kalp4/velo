@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { Check, Plus } from 'lucide-react';
+import { getContrastInkColor } from '../constants';
 import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode } from '../currencies';
 import { playCopy, playError, playQuickChip } from '../sounds';
 import {
@@ -11,6 +13,7 @@ import {
   formatStatementDateInput,
   resolveStatementPeriod
 } from '../statement';
+import { AppIcon } from './AppIcon';
 import { BottomSheet, SegmentedControl, SelectionChip } from './Controls';
 
 const LAYOUT_OPTIONS = [
@@ -204,7 +207,7 @@ export function StatementModal({
     <BottomSheet
       theme={theme}
       title="Download Statement"
-      headerIcon="📄"
+      headerIcon="file-text"
       onClose={onClose}
       onSubmit={(event) => event.preventDefault()}
     >
@@ -326,13 +329,16 @@ export function StatementModal({
                     }`}
                     aria-hidden="true"
                   >
-                    {checked ? '✓' : ''}
+                    {checked ? <Check className="w-3 h-3" strokeWidth={2.75} aria-hidden="true" /> : null}
                   </span>
                   <span
-                    className="w-6 h-6 rounded-xl flex items-center justify-center text-xs shrink-0"
-                    style={{ backgroundColor: account.color || theme.accentHex }}
+                    className="w-6 h-6 rounded-xl flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: account.color || theme.accentHex,
+                      color: getContrastInkColor(account.color || theme.accentHex, theme.isDark)
+                    }}
                   >
-                    {account.icon || '💳'}
+                    <AppIcon icon={account.icon || 'credit-card'} fallback="credit-card" className="w-3.5 h-3.5" />
                   </span>
                   <div className="min-w-0">
                     <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>
@@ -382,7 +388,11 @@ export function StatementModal({
             includeCategories ? theme.pillActive : `${theme.pillIdle} ${theme.badgeBorder}`
           }`}
         >
-          <span>{includeCategories ? '✓' : '+'}</span>
+          {includeCategories ? (
+            <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+          ) : (
+            <Plus className="w-3 h-3 shrink-0" aria-hidden="true" />
+          )}
           <span>Category Summary</span>
         </button>
       </div>

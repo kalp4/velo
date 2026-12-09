@@ -1,8 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ICON_CATALOG, ICON_GROUPS, getContrastInkColor } from '../constants';
+import { Globe, Minus, Plus, Search, X } from 'lucide-react';
+import {
+  ICON_CATALOG,
+  ICON_GROUPS,
+  LEGACY_EMOJI_TO_ICON_ID,
+  getContrastInkColor,
+  isKnownIconValue,
+  normalizeLegacyEmoji,
+  resolveIconKey
+} from '../constants';
 import { computeSplitShareFromPreset } from '../analytics';
 import { CURRENCIES, formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode, searchCurrencies } from '../currencies';
 import { playQuickChip, playTabSwitch } from '../sounds';
+import { AppIcon, CurrencyBadge } from './AppIcon';
 
 export function BrandLogo({ className = 'w-16 h-16' }) {
   return (
@@ -126,7 +136,7 @@ export function SegmentedControl({
               aria-label={opt.ariaLabel}
               aria-pressed={isSelected}
               onClick={() => triggerChange(opt.id)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold transition-all duration-200 ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold inline-flex items-center justify-center gap-1 transition-all duration-200 ${
                 isSelected ? `${theme.segmentedThumb} ${theme.segmentedTextActive}` : theme.textSecondary
               }`}
             >
@@ -160,9 +170,10 @@ export function SegmentedControl({
             key={String(opt.id)}
             type="button"
             role="tab"
+            aria-label={opt.ariaLabel}
             aria-selected={isSelected}
             onClick={() => triggerChange(opt.id)}
-            className={`relative z-10 py-1.5 px-1 text-xs font-display rounded-full whitespace-nowrap truncate transition-colors duration-200 ${
+            className={`relative z-10 py-1.5 px-1 text-xs font-display rounded-full inline-flex items-center justify-center gap-1.5 whitespace-nowrap truncate transition-colors duration-200 ${
               isSelected ? theme.segmentedTextActive : `${theme.textSecondary} font-semibold`
             }`}
           >
@@ -219,7 +230,11 @@ export function EmptyState({ theme, icon, title, subtitle }) {
         className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl ${theme.accentBadge} ${theme.iconBadge}`}
         aria-hidden="true"
       >
-        {icon}
+        {typeof icon === 'string' ? (
+          <AppIcon icon={icon} className="w-6 h-6" emojiClassName="text-2xl leading-none" />
+        ) : (
+          icon
+        )}
       </span>
       <p className={`text-sm font-display font-bold ${theme.textPrimary}`}>{title}</p>
       <p className={`text-xs font-medium max-w-[240px] leading-relaxed ${theme.textMuted}`}>
@@ -294,12 +309,22 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
   const [activeGroup, setActiveGroup] = useState(defaultGroup);
   const [searchQuery, setSearchQuery] = useState('');
 
+  const resolvedSelectedKey = resolveIconKey(selectedIcon, '');
+  const customInputValue = selectedIcon && !isKnownIconValue(selectedIcon) ? selectedIcon : '';
+
   const filteredIcons = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const emojiMappedKey = LEGACY_EMOJI_TO_ICON_ID[normalizeLegacyEmoji(searchQuery)];
     return ICON_CATALOG.filter((entry) => {
       if (activeGroup !== 'All' && entry.group !== activeGroup && !query) return false;
       if (!query) return true;
-      return entry.tags.includes(query) || entry.group.toLowerCase().includes(query) || entry.icon.includes(query);
+      return (
+        (entry.label || '').toLowerCase().includes(query) ||
+        entry.tags.includes(query) ||
+        entry.group.toLowerCase().includes(query) ||
+        entry.icon.includes(query) ||
+        (emojiMappedKey && entry.icon === emojiMappedKey)
+      );
     });
   }, [activeGroup, searchQuery]);
 
@@ -327,12 +352,12 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
           <span className={`text-[11px] font-semibold ${theme.textSecondary}`}>Custom:</span>
           <input
             type="text"
-            value={selectedIcon}
+            value={customInputValue}
             onChange={handleCustomEmoji}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.preventDefault();
             }}
-            placeholder="😀"
+            placeholder="☺"
             aria-label="Custom emoji"
             className={`w-12 h-10 text-center rounded-2xl text-[16px] font-bold focus:outline-none ${theme.input}`}
           />
@@ -341,7 +366,7 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
 
       <div className="space-y-2">
         <div className={`flex items-center gap-2 px-3.5 py-2 rounded-full ${theme.input}`}>
-          <span className="text-sm opacity-65 shrink-0" aria-hidden="true">🔍</span>
+          <Search className="w-4 h-4 opacity-60 shrink-0" aria-hidden="true" />
           <input
             type="text"
             value={searchQuery}
@@ -358,9 +383,9 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear icon search"
-              className={`p-1 text-xs font-bold rounded-full shrink-0 ${theme.textMuted}`}
+              className={`p-1 rounded-full shrink-0 inline-flex items-center justify-center ${theme.textMuted}`}
             >
-              ✕
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -393,22 +418,23 @@ export function IconPicker({ selectedIcon, onSelectIcon, theme, defaultGroup = '
           </div>
         ) : (
           filteredIcons.map((item, index) => {
-            const selected = selectedIcon === item.icon;
+            const selected = resolvedSelectedKey === item.icon;
             return (
               <button
                 key={`${item.icon}-${index}`}
                 type="button"
-                aria-label={`Select ${item.icon} icon`}
+                aria-label={`Select ${item.label || item.icon} icon`}
+                title={item.label || item.icon}
                 aria-pressed={selected}
                 onClick={() => {
                   playQuickChip();
                   onSelectIcon(item.icon);
                 }}
-                className={`h-10 rounded-2xl flex items-center justify-center text-lg transition-colors tactile-press ${
+                className={`h-10 rounded-2xl flex items-center justify-center transition-colors tactile-press ${
                   selected ? theme.pillActive : 'hover:bg-current/10'
                 }`}
               >
-                {item.icon}
+                <AppIcon icon={item.icon} className="w-[18px] h-[18px]" />
               </button>
             );
           })
@@ -550,7 +576,11 @@ export function BottomSheet({
                     color: getContrastInkColor(headerIconBg || theme.accentHex, theme.isDark)
                   }}
                 >
-                  {headerIcon}
+                  {typeof headerIcon === 'string' ? (
+                    <AppIcon icon={headerIcon} className="w-[18px] h-[18px]" emojiClassName="text-base leading-none" />
+                  ) : (
+                    headerIcon
+                  )}
                 </span>
               )}
               <h3
@@ -694,7 +724,7 @@ export function SplitSharePicker({
               }}
               className={`w-6 h-6 rounded-full text-xs font-display font-bold flex items-center justify-center tactile-press ${theme.pillIdle}`}
             >
-              −
+              <Minus className="w-3 h-3" aria-hidden="true" />
             </button>
             <input
               type="number"
@@ -726,7 +756,7 @@ export function SplitSharePicker({
               }}
               className={`w-6 h-6 rounded-full text-xs font-display font-bold flex items-center justify-center tactile-press ${theme.pillIdle}`}
             >
-              +
+              <Plus className="w-3 h-3" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -775,9 +805,9 @@ export function SplitSharePicker({
               type="button"
               aria-label="Clear person"
               onClick={() => onChange({ ...splitState, splitWith: '' })}
-              className={`text-[10.5px] font-bold px-1 rounded-full shrink-0 ${theme.textMuted}`}
+              className={`p-1 rounded-full shrink-0 inline-flex items-center justify-center ${theme.textMuted}`}
             >
-              ✕
+              <X className="w-3 h-3" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -865,7 +895,7 @@ export function CurrencySearchPanel({
     <div className={`p-2.5 rounded-3xl space-y-2 animate-tab ${theme.cardSubtle} ${className}`}>
       <div className="flex items-center gap-1.5">
         <div className={`min-w-0 flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full ${theme.input}`}>
-          <span className="text-xs opacity-65 shrink-0" aria-hidden="true">🔍</span>
+          <Search className="w-3.5 h-3.5 opacity-60 shrink-0" aria-hidden="true" />
           <input
             ref={searchInputRef}
             type="text"
@@ -886,9 +916,9 @@ export function CurrencySearchPanel({
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear currency search"
-              className={`px-1 text-xs font-bold rounded-full shrink-0 ${theme.textMuted}`}
+              className={`p-1 rounded-full shrink-0 inline-flex items-center justify-center ${theme.textMuted}`}
             >
-              ✕
+              <X className="w-3 h-3" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -913,16 +943,18 @@ export function CurrencySearchPanel({
                   selected ? theme.pillActive : `${theme.card} hover:opacity-90`
                 }`}
               >
-                <span className="text-base leading-none shrink-0" aria-hidden="true">
-                  {item.flag}
-                </span>
+                <CurrencyBadge
+                  code={item.code}
+                  symbol={item.symbol}
+                  variant="symbol"
+                  active={selected}
+                  size="md"
+                  theme={theme}
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11.5px] font-display font-bold tracking-tight shrink-0">
                       {item.code}
-                    </span>
-                    <span className="text-[11px] font-display font-bold opacity-85 shrink-0">
-                      {item.symbol}
                     </span>
                   </div>
                   <p className="text-[10.5px] opacity-75 truncate leading-tight">
@@ -989,11 +1021,15 @@ export function CurrencyPicker({
                 onChange?.(item.code);
               }}
             >
-              <span>{item.flag}</span>
+              <CurrencyBadge
+                code={item.code}
+                symbol={item.symbol}
+                variant="symbol"
+                active={activeCode === item.code}
+                size={showSymbolOnChips ? 'sm' : 'xs'}
+                theme={theme}
+              />
               <span>{item.code}</span>
-              {showSymbolOnChips && item.symbol.toUpperCase() !== item.code && (
-                <span className="opacity-75">{item.symbol}</span>
-              )}
             </SelectionChip>
           ))}
 
@@ -1004,9 +1040,9 @@ export function CurrencyPicker({
               playQuickChip();
               setExpanded(true);
             }}
-            className={`px-3 py-1.5 rounded-full text-xs font-display font-bold flex items-center gap-1 shrink-0 transition-all duration-150 tactile-press ${theme.pillIdle}`}
+            className={`px-3 py-1.5 rounded-full text-xs font-display font-bold flex items-center gap-1.5 shrink-0 transition-all duration-150 tactile-press ${theme.pillIdle}`}
           >
-            <span>🌐</span>
+            <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>All</span>
           </button>
         </div>

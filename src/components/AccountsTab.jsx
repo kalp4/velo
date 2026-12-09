@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ArrowLeftRight, Check, ChevronRight, Handshake, X, Zap } from 'lucide-react';
 import { ACCOUNT_COLORS, getContrastInkColor } from '../constants';
 import { formatCurrencyAmount, getCurrencyMeta, normalizeCurrencyCode, roundForCurrency } from '../currencies';
 import {
@@ -9,13 +10,14 @@ import {
   isSettlementTx
 } from '../analytics';
 import { playQuickChip } from '../sounds';
+import { AppIcon, CurrencyBadge } from './AppIcon';
 import { EmptyState, SegmentedControl, SelectionChip, StatementDownloadButton } from './Controls';
 
 const ACTIVITY_TYPE_FILTERS = [
   { id: 'all', label: 'All', ariaLabel: 'All transactions' },
   { id: 'expense', label: 'Out', ariaLabel: 'Expenses only' },
   { id: 'income', label: 'In', ariaLabel: 'Income only' },
-  { id: 'transfer', label: '⇄', ariaLabel: 'Transfers only' }
+  { id: 'transfer', label: <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />, ariaLabel: 'Transfers only' }
 ];
 
 export function AccountsTab({
@@ -152,7 +154,7 @@ export function AccountsTab({
             }`}
           >
             <span className="flex items-center gap-1.5 min-w-0">
-              <span className="shrink-0" aria-hidden="true">🤝</span>
+              <Handshake className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 Owed to you:{' '}
                 <span className="tabular-nums">
@@ -170,7 +172,14 @@ export function AccountsTab({
                   : theme.textSecondary
               }`}
             >
-              {activitySplitOnly ? 'Showing Pending ✕' : 'Filter'}
+              {activitySplitOnly ? (
+                <span className="inline-flex items-center gap-1">
+                  <span>Showing Pending</span>
+                  <X className="w-3 h-3 shrink-0" aria-hidden="true" />
+                </span>
+              ) : (
+                'Filter'
+              )}
             </span>
           </button>
         )}
@@ -206,13 +215,15 @@ export function AccountsTab({
                         : theme.incomeText
                     }`}
                   >
-                    {person.pendingOwed > 0
-                      ? formatMultiCurrencyList(
-                          person.pendingByCurrency?.length
-                            ? person.pendingByCurrency
-                            : [{ currency: person.currency || baseHome, amount: person.pendingOwed }]
-                        )
-                      : '✓'}
+                    {person.pendingOwed > 0 ? (
+                      formatMultiCurrencyList(
+                        person.pendingByCurrency?.length
+                          ? person.pendingByCurrency
+                          : [{ currency: person.currency || baseHome, amount: person.pendingOwed }]
+                      )
+                    ) : (
+                      <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    )}
                   </span>
                 </button>
               );
@@ -251,7 +262,14 @@ export function AccountsTab({
                       clearingPersonKey === selectedPerson.key ? theme.pillActive : theme.pillIdle
                     }`}
                   >
-                    {clearingPersonKey === selectedPerson.key ? 'Cancel' : '✓ Clear'}
+                    {clearingPersonKey === selectedPerson.key ? (
+                      'Cancel'
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>Clear</span>
+                      </span>
+                    )}
                   </button>
                 )}
                 {onSettlePersonSplits && (
@@ -283,7 +301,14 @@ export function AccountsTab({
                       settlingPersonKey === selectedPerson.key ? theme.pillIdle : theme.primaryBtnIncome
                     }`}
                   >
-                    {settlingPersonKey === selectedPerson.key ? 'Cancel' : '🤝 Settle'}
+                    {settlingPersonKey === selectedPerson.key ? (
+                      'Cancel'
+                    ) : (
+                      <span className="inline-flex items-center gap-1">
+                        <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>Settle</span>
+                      </span>
+                    )}
                   </button>
                 )}
               </div>
@@ -303,7 +328,13 @@ export function AccountsTab({
                           setClearCurrencyOverride(c.currency);
                         }}
                       >
-                        <span>{getCurrencyMeta(c.currency).flag}</span>
+                        <CurrencyBadge
+                          code={c.currency}
+                          variant="symbol"
+                          active={activeClearCurrency === c.currency}
+                          size="xs"
+                          theme={theme}
+                        />
                         <span>{c.currency}</span>
                         <span className="tabular-nums opacity-80">
                           {formatMoney(getCurrencyBucketAmount(c), c.currency, { signed: false })}
@@ -325,9 +356,10 @@ export function AccountsTab({
                     const ok = await onClearPersonSplits(selectedPerson, activeClearCurrency);
                     if (ok) setClearingPersonKey(null);
                   }}
-                  className={`w-full py-2 rounded-full text-xs font-display font-bold tactile-press ${theme.primaryBtnIncome}`}
+                  className={`w-full py-2 rounded-full text-xs font-display font-bold inline-flex items-center justify-center gap-1 tactile-press ${theme.primaryBtnIncome}`}
                 >
-                  ✓ Confirm Clear · Mine +{formatMoney(activeClearAmount, activeClearCurrency, { signed: false })}
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Confirm Clear · Mine +{formatMoney(activeClearAmount, activeClearCurrency, { signed: false })}</span>
                 </button>
               </div>
             )}
@@ -353,7 +385,7 @@ export function AccountsTab({
                           }
                         }}
                       >
-                        <span>{w.icon}</span>
+                        <AppIcon icon={w.icon} fallback="credit-card" className="w-3.5 h-3.5" />
                         <span>{w.name}</span>
                         {hasMultipleCurrencies && (
                           <span className="text-[10px] opacity-75">{wCurr}</span>
@@ -424,9 +456,10 @@ export function AccountsTab({
                           });
                           if (ok) setSettlingPersonKey(null);
                         }}
-                        className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate tactile-press ${theme.primaryBtnIncome}`}
+                        className={`py-2 px-3 rounded-full text-xs font-display font-bold inline-flex items-center justify-center gap-1 truncate tactile-press ${theme.primaryBtnIncome}`}
                       >
-                        ✓ +{formatMoney(parsedPersonSettleAmt, effectiveSettleCurrency, { signed: false })} &amp; Clear
+                        <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">+{formatMoney(parsedPersonSettleAmt, effectiveSettleCurrency, { signed: false })} &amp; Clear</span>
                       </button>
                     </div>
                   </div>
@@ -517,12 +550,13 @@ export function AccountsTab({
                     <div className="flex items-center justify-between gap-2.5 pr-8 relative z-10 w-full">
                       <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className={`w-8 h-8 rounded-2xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}
+                          className={`w-8 h-8 rounded-2xl flex items-center justify-center shrink-0 ${theme.iconBadge}`}
                           style={{
-                            backgroundColor: isFiltered ? (isDark ? '#F7F8FA' : '#FFFFFF') : accent
+                            backgroundColor: isFiltered ? (isDark ? '#F7F8FA' : '#FFFFFF') : accent,
+                            color: getContrastInkColor(isFiltered ? (isDark ? '#F7F8FA' : '#FFFFFF') : accent, isDark)
                           }}
                         >
-                          {account.icon}
+                          <AppIcon icon={account.icon} fallback="credit-card" className="w-4 h-4" />
                         </span>
                         <span
                           style={isFiltered ? { color: filteredInk } : undefined}
@@ -616,9 +650,9 @@ export function AccountsTab({
                 type="button"
                 aria-label="Clear search"
                 onClick={() => setActivitySearch('')}
-                className={`p-0.5 shrink-0 text-xs font-bold rounded-full ${theme.textMuted}`}
+                className={`p-1 shrink-0 rounded-full inline-flex items-center justify-center ${theme.textMuted}`}
               >
-                ✕
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -716,7 +750,7 @@ export function AccountsTab({
         {groupedTransactions.length === 0 ? (
           <EmptyState
             theme={theme}
-            icon={activitySplitOnly ? '🤝' : '🧾'}
+            icon={activitySplitOnly ? 'handshake' : 'receipt'}
             title={
               activitySplitOnly
                 ? 'No unsettled splits'
@@ -796,14 +830,20 @@ export function AccountsTab({
                   >
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                       <div
-                        className={`w-10 h-10 rounded-2xl flex items-center justify-center text-base shrink-0 ${theme.iconBadge}`}
-                        style={{ backgroundColor: badgeColor }}
+                        className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${theme.iconBadge}`}
+                        style={{ backgroundColor: badgeColor, color: getContrastInkColor(badgeColor, isDark) }}
                       >
-                        {tx.type === 'transfer'
-                          ? '⇄'
-                          : isSettlement
-                          ? '🤝'
-                          : category?.icon || (tx.type === 'income' ? '💰' : '💸')}
+                        <AppIcon
+                          icon={
+                            tx.type === 'transfer'
+                              ? 'arrow-left-right'
+                              : isSettlement
+                              ? 'handshake'
+                              : category?.icon || (tx.type === 'income' ? 'arrow-down-left' : 'arrow-up-right')
+                          }
+                          fallback={tx.type === 'income' ? 'arrow-down-left' : 'arrow-up-right'}
+                          className="w-[18px] h-[18px]"
+                        />
                       </div>
                       <div className="flex-1 min-w-0 space-y-0.5">
                         <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>
@@ -828,32 +868,42 @@ export function AccountsTab({
                           )}
                           {tx.source === 'shortcut' && (
                             <span
-                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
+                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold inline-flex items-center gap-0.5 shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
                             >
-                              ⚡ Shortcut
+                              <Zap className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                              <span>Shortcut</span>
                             </span>
                           )}
                           {isSettlement && (
                             <span
-                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold shrink-0 ${theme.infoSoft} ${theme.infoSoftBorder}`}
+                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold inline-flex items-center gap-0.5 shrink-0 ${theme.infoSoft} ${theme.infoSoftBorder}`}
                             >
-                              🤝 Payback
+                              <Handshake className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                              <span>Payback</span>
                             </span>
                           )}
                           {splitInfo && (
                             <span
-                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold shrink-0 tabular-nums ${
+                              className={`text-[9.5px] leading-tight px-1.5 py-0.5 rounded-full border font-display font-bold inline-flex items-center gap-0.5 shrink-0 tabular-nums ${
                                 splitInfo.pendingOwed > 0
                                   ? `${theme.transferBadge} ${theme.badgeBorder}`
                                   : `${theme.incomeSoft} ${theme.incomeSoftBorder}`
                               }`}
                             >
-                              {splitInfo.pendingOwed > 0
-                                ? `🤝 ${splitInfo.splitWith ? `${splitInfo.splitWith} · ` : ''}${formatMoney(
-                                    splitInfo.pendingOwed,
-                                    splitCurrency
-                                  )} owed`
-                                : `✓ ${splitInfo.splitWith ? `${splitInfo.splitWith} settled` : 'Settled'}`}
+                              {splitInfo.pendingOwed > 0 ? (
+                                <>
+                                  <Handshake className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                  <span>
+                                    {splitInfo.splitWith ? `${splitInfo.splitWith} · ` : ''}
+                                    {formatMoney(splitInfo.pendingOwed, splitCurrency)} owed
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                  <span>{splitInfo.splitWith ? `${splitInfo.splitWith} settled` : 'Settled'}</span>
+                                </>
+                              )}
                             </span>
                           )}
                         </div>
@@ -895,7 +945,7 @@ export function AccountsTab({
                           </span>
                         )}
                       </div>
-                      <span className={`text-sm font-bold opacity-45 ${theme.textMuted}`} aria-hidden="true">›</span>
+                      <ChevronRight className={`w-4 h-4 opacity-45 shrink-0 ${theme.textMuted}`} aria-hidden="true" />
                     </div>
                   </button>
                 );

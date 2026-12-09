@@ -1,4 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Handshake,
+  RotateCw
+} from 'lucide-react';
 import { ACCOUNT_COLORS, ACCOUNT_TYPES, CHART_COLORS, getContrastInkColor } from '../constants';
 import {
   convertCurrencyAmount,
@@ -21,6 +31,7 @@ import {
   roundMoney
 } from '../analytics';
 import { playQuickChip } from '../sounds';
+import { AppIcon, CurrencyBadge } from './AppIcon';
 import {
   BottomSheet,
   ColorSwatchPicker,
@@ -64,7 +75,7 @@ export function AccountModal({
   const [currency, setCurrency] = useState(() => normalizeCurrencyCode(account?.currency || homeCurrency, 'INR'));
   const [balanceInput, setBalanceInput] = useState(isEditing ? String(account.balance ?? 0) : '');
   const [color, setColor] = useState(account?.color || ACCOUNT_COLORS[0]);
-  const [icon, setIcon] = useState(account?.icon || '💳');
+  const [icon, setIcon] = useState(account?.icon || 'credit-card');
 
   const typeOptions = ACCOUNT_TYPES.includes(accountType)
     ? ACCOUNT_TYPES
@@ -74,7 +85,7 @@ export function AccountModal({
   const handleSubmit = (event) => {
     event.preventDefault();
     if (!name.trim()) return;
-    const fields = { name: name.trim(), type: accountType, currency, color, icon: icon || '💳' };
+    const fields = { name: name.trim(), type: accountType, currency, color, icon: icon || 'credit-card' };
     const parsedBalance = roundForCurrency(parseFloat(balanceInput) || 0, currency);
     const inputModified = balanceInput !== String(account?.balance ?? 0);
     // Preserve concurrent balance mutations when only metadata (name/color/icon) changes.
@@ -88,7 +99,7 @@ export function AccountModal({
     <BottomSheet
       theme={theme}
       title={isEditing ? 'Edit Account' : 'New Account'}
-      headerIcon={icon || '💳'}
+      headerIcon={icon || 'credit-card'}
       headerIconBg={color}
       onClose={onClose}
       busy={busy}
@@ -130,8 +141,15 @@ export function AccountModal({
           <label className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
             Currency
           </label>
-          <span className={`text-[10.5px] font-display font-bold truncate ${theme.textSecondary}`}>
-            {activeCurrencyMeta.flag} {activeCurrencyMeta.name}
+          <span className={`inline-flex items-center gap-1.5 text-[10.5px] font-display font-bold truncate ${theme.textSecondary}`}>
+            <CurrencyBadge
+              code={activeCurrencyMeta.code}
+              symbol={activeCurrencyMeta.symbol}
+              variant="symbol"
+              size="xs"
+              theme={theme}
+            />
+            <span className="truncate">{activeCurrencyMeta.name}</span>
           </span>
         </div>
         <CurrencyPicker
@@ -204,7 +222,7 @@ export function CategoryModal({
   const isEditing = Boolean(category?.id);
   const [name, setName] = useState(category?.name || '');
   const [type, setType] = useState(category?.type || defaultType);
-  const [icon, setIcon] = useState(category?.icon || '🍔');
+  const [icon, setIcon] = useState(category?.icon || 'utensils');
   const [color, setColor] = useState(
     isEditing ? getCategoryAccentColor(category) : CHART_COLORS[0]
   );
@@ -219,7 +237,7 @@ export function CategoryModal({
       {
         name: name.trim(),
         type,
-        icon: icon || '🍔',
+        icon: icon || 'utensils',
         color: color || CHART_COLORS[0],
         monthly_budget: Number(budgetInput) > 0 ? roundMoney(budgetInput) : null
       },
@@ -231,7 +249,7 @@ export function CategoryModal({
     <BottomSheet
       theme={theme}
       title={isEditing ? 'Edit Category' : 'New Category'}
-      headerIcon={icon || '🍔'}
+      headerIcon={icon || 'utensils'}
       headerIconBg={color || theme.accentHex}
       onClose={onClose}
       busy={busy}
@@ -280,8 +298,26 @@ export function CategoryModal({
           value={type}
           onChange={setType}
           options={[
-            { id: 'expense', label: '💸 Expense' },
-            { id: 'income', label: '💰 Income' }
+            {
+              id: 'expense',
+              ariaLabel: 'Expense',
+              label: (
+                <span className="inline-flex items-center gap-1">
+                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Expense</span>
+                </span>
+              )
+            },
+            {
+              id: 'income',
+              ariaLabel: 'Income',
+              label: (
+                <span className="inline-flex items-center gap-1">
+                  <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Income</span>
+                </span>
+              )
+            }
           ]}
         />
       </div>
@@ -416,10 +452,10 @@ export function TransactionModal({
   const selectedCategory = selectedCategoryIdx >= 0 ? matchingCategories[selectedCategoryIdx] : null;
   const headerIcon =
     transaction.type === 'transfer'
-      ? '⇄'
+      ? 'arrow-left-right'
       : isSettlement
-      ? '🤝'
-      : selectedCategory?.icon || (transaction.type === 'income' ? '💰' : '💸');
+      ? 'handshake'
+      : selectedCategory?.icon || (transaction.type === 'income' ? 'arrow-down-left' : 'arrow-up-right');
   const headerIconBg =
     transaction.type === 'transfer'
       ? theme.transferHex
@@ -581,9 +617,10 @@ export function TransactionModal({
             <button
               type="button"
               onClick={swapTransferAccounts}
-              className={`text-[11px] font-display font-bold tactile-press ${theme.transferText}`}
+              className={`inline-flex items-center gap-1 text-[11px] font-display font-bold tactile-press ${theme.transferText}`}
             >
-              ⇄ Swap
+              <ArrowLeftRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>Swap</span>
             </button>
           )}
         </div>
@@ -596,7 +633,7 @@ export function TransactionModal({
               accentColor={w.color || ACCOUNT_COLORS[index % ACCOUNT_COLORS.length]}
               onClick={() => selectSourceAccount(w.id)}
             >
-              <span>{w.icon}</span>
+              <AppIcon icon={w.icon} fallback="credit-card" className="w-3.5 h-3.5" />
               <span>{w.name}</span>
               {showWalletCurrencies && (
                 <span className="text-[10px] opacity-75">{normalizeCurrencyCode(w.currency || homeCurrency, 'INR')}</span>
@@ -660,7 +697,8 @@ export function TransactionModal({
                         }
                       }}
                     >
-                      <span>→ {w.icon}</span>
+                      <ArrowRight className="w-3 h-3 shrink-0 opacity-75" aria-hidden="true" />
+                      <AppIcon icon={w.icon} fallback="credit-card" className="w-3.5 h-3.5" />
                       <span>{w.name}</span>
                       {showWalletCurrencies && <span className="text-[10px] opacity-75">{wCurr}</span>}
                     </SelectionChip>
@@ -682,9 +720,10 @@ export function TransactionModal({
                     setReceiveTouched(false);
                     setReceiveInput(String(convertCurrencyAmount(parsedAmount, sourceCurrency, destCurrency, effectiveRates)));
                   }}
-                  className={`shrink-0 whitespace-nowrap text-[10.5px] font-display font-bold tactile-press ${theme.textAccent}`}
+                  className={`inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-[10.5px] font-display font-bold tactile-press ${theme.textAccent}`}
                 >
-                  ↻ Use live rate
+                  <RotateCw className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Use live rate</span>
                 </button>
               </div>
               <input
@@ -729,7 +768,7 @@ export function TransactionModal({
                   setCategoryId(c.id);
                 }}
               >
-                <span>{c.icon}</span>
+                <AppIcon icon={c.icon} fallback="circle-dollar-sign" className="w-3.5 h-3.5" />
                 <span>{c.name}</span>
               </SelectionChip>
             ))}
@@ -751,11 +790,12 @@ export function TransactionModal({
                 playQuickChip();
                 setSplitState((prev) => ({ ...prev, enabled: !prev.enabled }));
               }}
-              className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-display font-bold tactile-press ${
+              className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-display font-bold inline-flex items-center gap-1 tactile-press ${
                 splitState.enabled ? `${theme.transferBadge} border ${theme.badgeBorder}` : theme.pillIdle
               } ${existingSettledAmount > 0 && splitState.enabled ? 'opacity-70 cursor-not-allowed' : ''}`}
             >
-              🤝 {splitState.enabled ? 'Split On' : 'Split'}
+              <Handshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{splitState.enabled ? 'Split On' : 'Split'}</span>
             </button>
           </div>
 
@@ -781,9 +821,14 @@ export function TransactionModal({
                   {formatCurrencyAmount(existingSplitInfo.originalOwed, sourceCurrency)}
                 </span>
                 <span className={existingSplitInfo.pendingOwed > 0 ? theme.transferText : theme.incomeText}>
-                  {existingSplitInfo.pendingOwed > 0
-                    ? `${formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)} pending`
-                    : '✓ Settled'}
+                  {existingSplitInfo.pendingOwed > 0 ? (
+                    `${formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)} pending`
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>Settled</span>
+                    </span>
+                  )}
                 </span>
               </div>
 
@@ -810,11 +855,14 @@ export function TransactionModal({
                         onClick={() => onSelectTransaction?.(item)}
                         className={`w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between text-[11px] font-semibold tactile-press ${theme.listRow}`}
                       >
-                        <span className={`truncate ${theme.textSecondary}`}>
-                          {formatDayGroupLabel(item.created_at)} · {acct?.icon} {acct?.name || 'Account'}
+                        <span className={`inline-flex items-center gap-1 min-w-0 truncate ${theme.textSecondary}`}>
+                          <span className="truncate">{formatDayGroupLabel(item.created_at)} ·</span>
+                          <AppIcon icon={acct?.icon} fallback="credit-card" className="w-3 h-3" />
+                          <span className="truncate">{acct?.name || 'Account'}</span>
                         </span>
-                        <span className={`font-display font-bold tabular-nums shrink-0 ${theme.incomeText}`}>
-                          +{formatCurrencyAmount(item.amount || 0, acctCurr, { signed: false })} ›
+                        <span className={`inline-flex items-center gap-1 font-display font-bold tabular-nums shrink-0 ${theme.incomeText}`}>
+                          <span>+{formatCurrencyAmount(item.amount || 0, acctCurr, { signed: false })}</span>
+                          <ChevronRight className="w-3.5 h-3.5 opacity-70 shrink-0" aria-hidden="true" />
                         </span>
                       </button>
                     );
@@ -835,17 +883,19 @@ export function TransactionModal({
                           setSettleDate(formatLocalDateInput(null));
                           setShowSettleBox(true);
                         }}
-                        className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate tactile-press ${theme.primaryBtnIncome}`}
+                        className={`py-2 px-3 rounded-full text-xs font-display font-bold inline-flex items-center justify-center gap-1 truncate tactile-press ${theme.primaryBtnIncome}`}
                       >
-                        🤝 Settle {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)}
+                        <Handshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">Settle {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)}</span>
                       </button>
                       <button
                         type="button"
                         disabled={!onClearSplit}
                         onClick={handleClearSplit}
-                        className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate border tactile-press ${theme.pillIdle}`}
+                        className={`py-2 px-3 rounded-full text-xs font-display font-bold inline-flex items-center justify-center gap-1 truncate border tactile-press ${theme.pillIdle}`}
                       >
-                        ✓ Clear {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)}
+                        <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">Clear {formatCurrencyAmount(existingSplitInfo.pendingOwed, sourceCurrency)}</span>
                       </button>
                     </div>
                     {clearedDirectPreview && (
@@ -885,7 +935,7 @@ export function TransactionModal({
                             setSettleWalletId(w.id);
                           }}
                         >
-                          <span>{w.icon}</span>
+                          <AppIcon icon={w.icon} fallback="credit-card" className="w-3.5 h-3.5" />
                           <span>{w.name}</span>
                         </SelectionChip>
                       ))}
@@ -946,9 +996,10 @@ export function TransactionModal({
                           <button
                             type="button"
                             onClick={() => handleConfirmSettle(true)}
-                            className={`py-2 px-3 rounded-full text-xs font-display font-bold truncate tactile-press ${theme.primaryBtnIncome}`}
+                            className={`py-2 px-3 rounded-full text-xs font-display font-bold inline-flex items-center justify-center gap-1 truncate tactile-press ${theme.primaryBtnIncome}`}
                           >
-                            ✓ +{formatCurrencyAmount(parsedSettleAmt, settleCurrency, { signed: false })} &amp; Clear
+                            <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span className="truncate">+{formatCurrencyAmount(parsedSettleAmt, settleCurrency, { signed: false })} &amp; Clear</span>
                           </button>
                         </div>
                       </div>

@@ -1,5 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Cloud,
+  Dices,
+  HardDrive,
+  Moon,
+  Palette,
+  Sparkles,
+  Sun,
+  Utensils,
+  WifiOff,
+  X
+} from 'lucide-react';
+import {
   BUILT_IN_THEME_FAMILIES,
   createStarterPalette,
   deriveOppositePalette,
@@ -16,8 +32,26 @@ import { playCopy, playError, playQuickChip, playSuccess, playSurprise } from '.
 import { SegmentedControl, SelectionChip } from './Controls';
 
 const STUDIO_VIEWS = [
-  { id: 'gallery', label: '🎨 Themes' },
-  { id: 'builder', label: '✨ Custom' }
+  {
+    id: 'gallery',
+    ariaLabel: 'Themes',
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        <Palette className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Themes</span>
+      </span>
+    )
+  },
+  {
+    id: 'builder',
+    ariaLabel: 'Custom',
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Custom</span>
+      </span>
+    )
+  }
 ];
 
 const MODE_OPTIONS = [
@@ -27,8 +61,26 @@ const MODE_OPTIONS = [
 ];
 
 const EDIT_VARIANT_OPTIONS = [
-  { id: 'dark', label: '🌙 Dark Mode' },
-  { id: 'light', label: '☀️ Light Mode' }
+  {
+    id: 'dark',
+    ariaLabel: 'Dark Mode',
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Dark Mode</span>
+      </span>
+    )
+  },
+  {
+    id: 'light',
+    ariaLabel: 'Light Mode',
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Light Mode</span>
+      </span>
+    )
+  }
 ];
 
 const GALLERY_FILTERS = [
@@ -184,10 +236,11 @@ function ThemeFullPreview({ palette, isSignatureLight = false, isSignatureDark =
       >
         <div className="flex items-center justify-between gap-1.5">
           <span
-            className="px-2 py-0.5 rounded-full text-[10px] font-display font-bold"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-display font-bold"
             style={{ backgroundColor: resolved.well, color: resolved.textSecondary }}
           >
-            Food 🍔
+            <span>Food</span>
+            <Utensils className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
           </span>
           <span className="text-xs font-display font-bold tabular-nums" style={{ color: resolved.expenseText }}>
             -₹420
@@ -616,7 +669,7 @@ export function ThemesTab({
                 aria-label="Back to Settings"
                 className={`px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-display font-bold flex items-center gap-1 shrink-0 tactile-press ${theme.pillIdle}`}
               >
-                <span aria-hidden="true">←</span>
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Settings</span>
               </button>
               <div className="min-w-0 lg:hidden">
@@ -645,7 +698,7 @@ export function ThemesTab({
                       ? 'Offline'
                       : 'Local'
                   }
-                  className={`px-2 py-1 rounded-full text-[10px] font-display font-bold shrink-0 ${theme.well} ${
+                  className={`px-2 py-1 rounded-full text-[10px] font-display font-bold inline-flex items-center gap-1 shrink-0 ${theme.well} ${
                     themeSyncStatus === 'synced'
                       ? theme.incomeText
                       : themeSyncStatus === 'syncing'
@@ -655,23 +708,23 @@ export function ThemesTab({
                 >
                   {themeSyncStatus === 'synced' ? (
                     <>
-                      <span aria-hidden="true">☁️</span>
-                      <span className="hidden sm:inline"> Synced</span>
+                      <Cloud className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span className="hidden sm:inline">Synced</span>
                     </>
                   ) : themeSyncStatus === 'syncing' ? (
                     <>
-                      <span aria-hidden="true">☁️</span>
-                      <span className="hidden sm:inline"> Syncing…</span>
+                      <Cloud className="w-3 h-3 shrink-0 animate-pulse" aria-hidden="true" />
+                      <span className="hidden sm:inline">Syncing…</span>
                     </>
                   ) : themeSyncStatus === 'offline' ? (
                     <>
-                      <span aria-hidden="true">📡</span>
-                      <span className="hidden sm:inline"> Offline</span>
+                      <WifiOff className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span className="hidden sm:inline">Offline</span>
                     </>
                   ) : (
                     <>
-                      <span aria-hidden="true">💾</span>
-                      <span className="hidden sm:inline"> Local</span>
+                      <HardDrive className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span className="hidden sm:inline">Local</span>
                     </>
                   )}
                 </span>
@@ -842,7 +895,7 @@ export function ThemesTab({
                           <ThemeVariantTile
                             palette={item.dark}
                             modeLabel="Dark"
-                            modeIcon="🌙"
+                            modeIcon={<Moon className="w-3 h-3 shrink-0" aria-hidden="true" />}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'dark'}
                             onClick={() => {
                               playQuickChip();
@@ -852,7 +905,7 @@ export function ThemesTab({
                           <ThemeVariantTile
                             palette={item.light}
                             modeLabel="Light"
-                            modeIcon="☀️"
+                            modeIcon={<Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'light'}
                             onClick={() => {
                               playQuickChip();
@@ -922,7 +975,7 @@ export function ThemesTab({
                             pendingDeleteId === item.id ? theme.dangerBtn : `${theme.textMuted} ${theme.expenseHoverText}`
                           }`}
                         >
-                          {pendingDeleteId === item.id ? 'Confirm' : '✕'}
+                          {pendingDeleteId === item.id ? 'Confirm' : <X className="w-3.5 h-3.5" aria-hidden="true" />}
                         </button>
                       </div>
                     </div>
@@ -939,8 +992,12 @@ export function ThemesTab({
                 <h3 className={`text-xs font-display font-bold uppercase tracking-wider ${theme.textSecondary}`}>
                   Theme Packs ({BUILT_IN_THEME_FAMILIES.length})
                 </h3>
-                <span className={`text-[11px] font-medium ${theme.textMuted}`}>
-                  Tap 🌙 or ☀️ for direct mode · Remix to edit
+                <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${theme.textMuted}`}>
+                  <span>Tap</span>
+                  <Moon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>or</span>
+                  <Sun className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>for direct mode · Remix to edit</span>
                 </span>
               </div>
 
@@ -961,7 +1018,7 @@ export function ThemesTab({
                           <ThemeVariantTile
                             palette={preset.dark}
                             modeLabel="Dark"
-                            modeIcon="🌙"
+                            modeIcon={<Moon className="w-3 h-3 shrink-0" aria-hidden="true" />}
                             isSignatureDark={isSignature}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'dark'}
                             onClick={() => {
@@ -972,7 +1029,7 @@ export function ThemesTab({
                           <ThemeVariantTile
                             palette={preset.light}
                             modeLabel="Light"
-                            modeIcon="☀️"
+                            modeIcon={<Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}
                             isSignatureLight={isSignature}
                             isSelectedVariant={isFamilyActive && resolvedMode === 'light'}
                             onClick={() => {
@@ -1089,7 +1146,7 @@ export function ThemesTab({
                   <ThemeVariantTile
                     palette={draft.dark}
                     modeLabel="Dark"
-                    modeIcon="🌙"
+                    modeIcon={<Moon className="w-3 h-3 shrink-0" aria-hidden="true" />}
                     isSelectedVariant={draft.activeVariant === 'dark'}
                     onClick={() => {
                       playQuickChip();
@@ -1099,7 +1156,7 @@ export function ThemesTab({
                   <ThemeVariantTile
                     palette={draft.light}
                     modeLabel="Light"
-                    modeIcon="☀️"
+                    modeIcon={<Sun className="w-3 h-3 shrink-0" aria-hidden="true" />}
                     isSelectedVariant={draft.activeVariant === 'light'}
                     onClick={() => {
                       playQuickChip();
@@ -1113,9 +1170,10 @@ export function ThemesTab({
                   <button
                     type="button"
                     onClick={handleSyncOppositeVariant}
-                    className={`flex-1 py-1.5 px-2.5 rounded-full text-[11px] font-display font-bold tactile-press ${theme.pillIdle}`}
+                    className={`flex-1 py-1.5 px-2.5 rounded-full text-[11px] font-display font-bold inline-flex items-center justify-center gap-1.5 tactile-press ${theme.pillIdle}`}
                   >
-                    ✨ Sync {oppositeVariant === 'light' ? 'Light' : 'Dark'} from {draft.activeVariant === 'dark' ? 'Dark' : 'Light'}
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Sync {oppositeVariant === 'light' ? 'Light' : 'Dark'} from {draft.activeVariant === 'dark' ? 'Dark' : 'Light'}</span>
                   </button>
                   <button
                     type="button"
@@ -1124,9 +1182,10 @@ export function ThemesTab({
                       const pair = generateHarmoniousPalettePair();
                       setDraft((prev) => ({ ...prev, dark: pair.dark, light: pair.light }));
                     }}
-                    className={`px-3 py-1.5 rounded-full text-[11px] font-display font-bold tactile-press ${theme.pillActive}`}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-display font-bold inline-flex items-center gap-1.5 tactile-press ${theme.pillActive}`}
                   >
-                    🎲 Surprise Pair
+                    <Dices className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Surprise Pair</span>
                   </button>
                 </div>
               </div>
@@ -1164,8 +1223,15 @@ export function ThemesTab({
                   </div>
                   <div className={`p-2 rounded-xl text-center ${theme.well}`}>
                     <span className="block text-[9.5px] uppercase">Pair Check</span>
-                    <strong className={`font-display ${contrastMetrics.darkReady && contrastMetrics.lightReady ? theme.incomeText : theme.transferText}`}>
-                      {contrastMetrics.darkReady && contrastMetrics.lightReady ? '🌙☀️ OK' : 'Review'}
+                    <strong className={`inline-flex items-center justify-center gap-1 font-display ${contrastMetrics.darkReady && contrastMetrics.lightReady ? theme.incomeText : theme.transferText}`}>
+                      {contrastMetrics.darkReady && contrastMetrics.lightReady ? (
+                        <>
+                          <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span>Pair OK</span>
+                        </>
+                      ) : (
+                        'Review'
+                      )}
                     </strong>
                   </div>
                 </div>
@@ -1204,8 +1270,18 @@ export function ThemesTab({
 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <p className={`text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
-                      {draft.activeVariant === 'dark' ? '🌙 Dark Mode Colors' : '☀️ Light Mode Colors'}
+                    <p className={`inline-flex items-center gap-1.5 text-[11px] font-display font-bold uppercase tracking-wide ${theme.textMuted}`}>
+                      {draft.activeVariant === 'dark' ? (
+                        <>
+                          <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Dark Mode Colors</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Light Mode Colors</span>
+                        </>
+                      )}
                     </p>
                     <button
                       type="button"
@@ -1245,7 +1321,19 @@ export function ThemesTab({
                     className={`w-full py-2 px-3 rounded-2xl flex items-center justify-between text-xs font-display font-bold tactile-press ${theme.pillIdle}`}
                   >
                     <span>Semantic &amp; Fine-Tune Colors</span>
-                    <span>{showAdvanced ? '▲ Hide' : '▼ Customize'}</span>
+                    <span className="inline-flex items-center gap-1">
+                      {showAdvanced ? (
+                        <>
+                          <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Hide</span>
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Customize</span>
+                        </>
+                      )}
+                    </span>
                   </button>
 
                   {showAdvanced && (

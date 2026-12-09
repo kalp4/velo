@@ -1,4 +1,15 @@
 import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Handshake,
+  TrendingDown,
+  TrendingUp
+} from 'lucide-react';
 import { getContrastInkColor } from '../constants';
 import {
   convertCurrencyAmount,
@@ -17,6 +28,7 @@ import {
   isSplitExpense
 } from '../analytics';
 import { playQuickChip } from '../sounds';
+import { AppIcon, CurrencyBadge } from './AppIcon';
 import { CurrencySearchPanel, EmptyState, SegmentedControl, SelectionChip, StatementDownloadButton } from './Controls';
 
 const RANGE_PRESETS = [
@@ -26,7 +38,15 @@ const RANGE_PRESETS = [
   { id: '30d', label: '30D' },
   { id: '90d', label: '90D' },
   { id: 'all', label: 'All' },
-  { id: 'custom', label: '📅 Custom' }
+  {
+    id: 'custom',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <Calendar className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span>Custom</span>
+      </span>
+    )
+  }
 ];
 
 const INSIGHTS_SECTIONS = [
@@ -529,15 +549,29 @@ export function InsightsTab({
                       setFocusedSankeyId(null);
                     }}
                   >
-                    <span>{entry.flag}</span>
+                    <CurrencyBadge
+                      code={entry.code}
+                      symbol={entry.symbol}
+                      variant="symbol"
+                      active={activeCurrency === entry.code}
+                      size="xs"
+                      theme={theme}
+                    />
                     <span>{entry.code}</span>
                     <span className="opacity-75 tabular-nums">{formatAmount(entry.balance, { maximumFractionDigits: 0 }, entry.code)}</span>
                   </SelectionChip>
                 ))}
               </div>
             ) : (
-              <span className={`text-[11px] font-display font-bold px-1 ${theme.textMuted}`}>
-                {activeCurrencyMeta.flag} {activeCurrencyMeta.code}
+              <span className={`inline-flex items-center gap-1.5 text-[11px] font-display font-bold px-1 ${theme.textMuted}`}>
+                <CurrencyBadge
+                  code={activeCurrencyMeta.code}
+                  symbol={activeCurrencyMeta.symbol}
+                  variant="symbol"
+                  size="xs"
+                  theme={theme}
+                />
+                <span>{activeCurrencyMeta.code}</span>
               </span>
             )}
 
@@ -559,9 +593,13 @@ export function InsightsTab({
                   showConverter ? theme.pillActive : `${theme.pillIdle} ${theme.badgeBorder}`
                 }`}
               >
-                <span>💱</span>
+                <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Convert</span>
-                <span className="opacity-65 text-[10px]">{showConverter ? '▲' : '▼'}</span>
+                {showConverter ? (
+                  <ChevronUp className="w-3 h-3 opacity-65 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-3 h-3 opacity-65 shrink-0" aria-hidden="true" />
+                )}
               </button>
 
               {(availableCurrencies.length > 1 || hasMultipleCurrencies) && (
@@ -583,11 +621,22 @@ export function InsightsTab({
                     showHomeBreakdown ? theme.pillActive : `${theme.pillIdle} ${theme.badgeBorder}`
                   }`}
                 >
-                  <span className="shrink-0">{homeCurrencyMeta.flag}</span>
+                  <CurrencyBadge
+                    code={homeCurrencyMeta.code}
+                    symbol={homeCurrencyMeta.symbol}
+                    variant="symbol"
+                    active={showHomeBreakdown}
+                    size="xs"
+                    theme={theme}
+                  />
                   <span className="truncate">
                     Total ({homeCurrencyMeta.code}): ≈ {formatAmount(homeCurrencyTotals.holdings, { maximumFractionDigits: 0 }, homeCurrencyMeta.code)}
                   </span>
-                  <span className="shrink-0 opacity-65 text-[10px]">{showHomeBreakdown ? '▲' : '▼'}</span>
+                  {showHomeBreakdown ? (
+                    <ChevronUp className="w-3 h-3 opacity-65 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-3 h-3 opacity-65 shrink-0" aria-hidden="true" />
+                  )}
                 </button>
               )}
             </div>
@@ -625,7 +674,7 @@ export function InsightsTab({
                           title="Swap currencies"
                           className={`self-center w-8 h-8 rounded-full flex items-center justify-center text-xs font-display font-bold shrink-0 border tactile-press ${theme.pillIdle} ${theme.badgeBorder}`}
                         >
-                          ⇄
+                          <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         </button>
                       )}
                       <div className={`flex-1 min-w-0 p-1.5 pl-2 pr-3 rounded-2xl flex items-center gap-2 ${theme.input}`}>
@@ -640,9 +689,20 @@ export function InsightsTab({
                             isPickingThis ? theme.pillActive : theme.pillIdle
                           }`}
                         >
-                          <span>{item.meta.flag}</span>
+                          <CurrencyBadge
+                            code={item.meta.code}
+                            symbol={item.meta.symbol}
+                            variant="symbol"
+                            active={isPickingThis}
+                            size="xs"
+                            theme={theme}
+                          />
                           <span>{item.meta.code}</span>
-                          <span className="text-[9px] opacity-70">{isPickingThis ? '▲' : '▼'}</span>
+                          {isPickingThis ? (
+                            <ChevronUp className="w-3 h-3 opacity-70 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-3 h-3 opacity-70 shrink-0" aria-hidden="true" />
+                          )}
                         </button>
 
                         <div className="flex-1 min-w-0 flex items-center justify-end gap-1">
@@ -741,12 +801,15 @@ export function InsightsTab({
                 {homeCurrencyTotals.perCurrency.map((entry) => (
                   <span
                     key={entry.code}
-                    className={`px-2.5 py-1 rounded-full text-[10.5px] font-display font-bold tabular-nums ${theme.well} ${theme.textSecondary}`}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-display font-bold tabular-nums ${theme.well} ${theme.textSecondary}`}
                   >
-                    {entry.flag} {formatAmount(entry.balance, { maximumFractionDigits: 0 }, entry.code)}
-                    {entry.code !== homeCurrencyMeta.code
-                      ? ` ≈ ${formatAmount(entry.convertedBalance, { maximumFractionDigits: 0 }, homeCurrencyMeta.code)}`
-                      : ''}
+                    <CurrencyBadge code={entry.code} variant="code" size="xs" theme={theme} />
+                    <span>
+                      {formatAmount(entry.balance, { maximumFractionDigits: 0 }, entry.code)}
+                      {entry.code !== homeCurrencyMeta.code
+                        ? ` ≈ ${formatAmount(entry.convertedBalance, { maximumFractionDigits: 0 }, homeCurrencyMeta.code)}`
+                        : ''}
+                    </span>
                   </span>
                 ))}
               </div>
@@ -782,7 +845,7 @@ export function InsightsTab({
           {!hasActivity ? (
             <EmptyState
               theme={theme}
-              icon="📊"
+              icon="chart-column"
               title={`No activity in ${analyticsData.windowLabel}`}
               subtitle="Log an expense or income from the Keypad, or switch to a wider timeframe."
             />
@@ -802,13 +865,24 @@ export function InsightsTab({
                     )}
                     {analyticsData.expenseDeltaPct !== null && (
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold border ${theme.badgeBorder} ${
+                        className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-display font-bold inline-flex items-center gap-1 border ${theme.badgeBorder} ${
                           analyticsData.expenseDeltaPct <= 0 ? theme.incomeBadge : theme.expenseBadge
                         }`}
                       >
-                        {analyticsData.expenseDeltaPct === 0
-                          ? '• 0% vs prev'
-                          : `${analyticsData.expenseDeltaPct > 0 ? '▲ +' : '▼ '}${analyticsData.expenseDeltaPct}% vs prev`}
+                        {analyticsData.expenseDeltaPct === 0 ? (
+                          '• 0% vs prev'
+                        ) : (
+                          <>
+                            {analyticsData.expenseDeltaPct > 0 ? (
+                              <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>
+                              {analyticsData.expenseDeltaPct > 0 ? `+${analyticsData.expenseDeltaPct}` : analyticsData.expenseDeltaPct}% vs prev
+                            </span>
+                          </>
+                        )}
                       </span>
                     )}
                   </div>
@@ -828,9 +902,10 @@ export function InsightsTab({
                       )}
                       {activeCurrencyPendingOwed > 0 && (
                         <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-full font-display font-bold tabular-nums border ${theme.transferBadge} ${theme.badgeBorder}`}
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full font-display font-bold inline-flex items-center gap-1 tabular-nums border ${theme.transferBadge} ${theme.badgeBorder}`}
                         >
-                          🤝 {formatAmount(activeCurrencyPendingOwed)} owed
+                          <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span>{formatAmount(activeCurrencyPendingOwed)} owed</span>
                         </span>
                       )}
                     </div>
@@ -915,12 +990,19 @@ export function InsightsTab({
                       <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Balance Trajectory</h4>
                       {trajectory.changePct !== null && (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-display font-bold tabular-nums border ${theme.badgeBorder} ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-display font-bold inline-flex items-center gap-1 tabular-nums border ${theme.badgeBorder} ${
                             trajectory.change >= 0 ? theme.incomeBadge : theme.expenseBadge
                           }`}
                         >
-                          {trajectory.change >= 0 ? '▲ +' : '▼ '}
-                          {trajectory.changePct}%
+                          {trajectory.change >= 0 ? (
+                            <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>
+                            {trajectory.change >= 0 ? '+' : ''}
+                            {trajectory.changePct}%
+                          </span>
                         </span>
                       )}
                     </div>
@@ -1217,9 +1299,10 @@ export function InsightsTab({
                         playQuickChip();
                         setActiveSection('spending');
                       }}
-                      className={`text-[11px] font-display font-bold tactile-press ${theme.textAccent}`}
+                      className={`inline-flex items-center gap-1 text-[11px] font-display font-bold tactile-press ${theme.textAccent}`}
                     >
-                      All spending →
+                      <span>All spending</span>
+                      <ArrowRight className="w-3 h-3 shrink-0" aria-hidden="true" />
                     </button>
                   </div>
 
@@ -1236,11 +1319,14 @@ export function InsightsTab({
                           }}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold flex items-center gap-1.5 tactile-press ${theme.expenseSoft} border ${theme.badgeBorder}`}
                         >
-                          <span>{cat.icon}</span>
+                          <AppIcon icon={cat.icon} className="w-3.5 h-3.5" />
                           <span className="max-w-[110px] truncate">{cat.name}</span>
-                          <span className="tabular-nums">
-                            ▲ +{formatAmount(cat.deltaAmount, { signed: false })}
-                            {cat.deltaPct !== null ? ` (${cat.deltaPct}%)` : ''}
+                          <span className="inline-flex items-center gap-0.5 tabular-nums">
+                            <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>
+                              +{formatAmount(cat.deltaAmount, { signed: false })}
+                              {cat.deltaPct !== null ? ` (${cat.deltaPct}%)` : ''}
+                            </span>
                           </span>
                         </button>
                       ))}
@@ -1255,11 +1341,14 @@ export function InsightsTab({
                           }}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold flex items-center gap-1.5 tactile-press ${theme.incomeSoft} border ${theme.incomeSoftBorder}`}
                         >
-                          <span>{cat.icon}</span>
+                          <AppIcon icon={cat.icon} className="w-3.5 h-3.5" />
                           <span className="max-w-[110px] truncate">{cat.name}</span>
-                          <span className="tabular-nums">
-                            ▼ -{formatAmount(Math.abs(cat.deltaAmount), { signed: false })}
-                            {cat.deltaPct !== null ? ` (${Math.abs(cat.deltaPct)}%)` : ''}
+                          <span className="inline-flex items-center gap-0.5 tabular-nums">
+                            <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>
+                              -{formatAmount(Math.abs(cat.deltaAmount), { signed: false })}
+                              {cat.deltaPct !== null ? ` (${Math.abs(cat.deltaPct)}%)` : ''}
+                            </span>
                           </span>
                         </button>
                       ))}
@@ -1281,7 +1370,7 @@ export function InsightsTab({
                         >
                           <div className="flex items-center justify-between text-xs gap-2 tabular-nums">
                             <span className={`min-w-0 flex-1 font-display font-bold truncate flex items-center gap-1.5 ${theme.textPrimary}`}>
-                              <span className="shrink-0">{item.icon}</span>
+                              <AppIcon icon={item.icon} className="w-3.5 h-3.5" />
                               <span className="truncate">{item.name}</span>
                             </span>
                             <span className="shrink-0 flex items-center gap-1.5">
@@ -1312,7 +1401,7 @@ export function InsightsTab({
           {analyticsData.categoryBreakdown.length === 0 && analyticsData.budgetedCategories.length === 0 ? (
             <EmptyState
               theme={theme}
-              icon="🍩"
+              icon="donut"
               title="No expenses in this period"
               subtitle={`No expenses were logged during ${analyticsData.windowLabel}.`}
             />
@@ -1382,7 +1471,7 @@ export function InsightsTab({
                       </svg>
                       {activeCategory && (
                         <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
-                          <span className="text-xl leading-none">{activeCategory.icon}</span>
+                          <AppIcon icon={activeCategory.icon} className={`w-5 h-5 ${theme.textPrimary}`} />
                           <span className={`text-xs font-display font-bold tabular-nums mt-0.5 ${theme.textPrimary}`}>
                             {activeCategory.pct}%
                           </span>
@@ -1405,13 +1494,22 @@ export function InsightsTab({
                           </p>
                           {activeCategory.deltaPct !== null && (
                             <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded-full font-display font-bold tabular-nums ${
+                              className={`text-[10px] px-1.5 py-0.5 rounded-full font-display font-bold inline-flex items-center gap-0.5 tabular-nums ${
                                 activeCategory.deltaPct <= 0 ? theme.incomeSoft : theme.expenseSoft
                               }`}
                             >
-                              {activeCategory.deltaPct === 0
-                                ? '• 0%'
-                                : `${activeCategory.deltaPct > 0 ? '▲ +' : '▼ '}${activeCategory.deltaPct}%`}
+                              {activeCategory.deltaPct === 0 ? (
+                                '• 0%'
+                              ) : (
+                                <>
+                                  {activeCategory.deltaPct > 0 ? (
+                                    <TrendingUp className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                  ) : (
+                                    <TrendingDown className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                  )}
+                                  <span>{activeCategory.deltaPct > 0 ? `+${activeCategory.deltaPct}` : activeCategory.deltaPct}%</span>
+                                </>
+                              )}
                             </span>
                           )}
                         </div>
@@ -1486,10 +1584,10 @@ export function InsightsTab({
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5 min-w-0">
                               <span
-                                className={`w-7 h-7 rounded-2xl flex items-center justify-center text-xs shrink-0 ${theme.iconBadge}`}
-                                style={{ backgroundColor: item.color }}
+                                className={`w-7 h-7 rounded-2xl flex items-center justify-center shrink-0 ${theme.iconBadge}`}
+                                style={{ backgroundColor: item.color, color: getContrastInkColor(item.color, isDark) }}
                               >
-                                {item.icon}
+                                <AppIcon icon={item.icon} className="w-3.5 h-3.5" />
                               </span>
                               <span className={`font-display font-bold truncate ${theme.textPrimary}`}>{item.name}</span>
                             </div>
@@ -1560,8 +1658,9 @@ export function InsightsTab({
                         return (
                           <div key={item.id} className={`p-2.5 rounded-2xl space-y-1.5 ${subtleWellClass}`}>
                             <div className="flex items-center justify-between text-xs tabular-nums gap-2">
-                              <span className={`font-display font-bold truncate ${theme.textPrimary}`}>
-                                {item.icon} {item.name}
+                              <span className={`inline-flex items-center gap-1.5 min-w-0 font-display font-bold truncate ${theme.textPrimary}`}>
+                                <AppIcon icon={item.icon} className="w-3.5 h-3.5" />
+                                <span className="truncate">{item.name}</span>
                               </span>
                               <span className={`text-[10.5px] px-2 py-0.5 rounded-full font-display font-bold shrink-0 ${paceBadgeClass}`}>
                                 {paceLabel}
@@ -1597,7 +1696,7 @@ export function InsightsTab({
                         <div key={merchant.key} className="space-y-1">
                           <div className="flex items-center justify-between text-xs gap-2 tabular-nums">
                             <span className={`min-w-0 flex-1 font-display font-bold truncate flex items-center gap-1.5 ${theme.textPrimary}`}>
-                              <span className="shrink-0">{merchant.categoryIcon}</span>
+                              <AppIcon icon={merchant.categoryIcon} fallback="receipt" className="w-3.5 h-3.5" />
                               <span className="truncate">{merchant.name}</span>
                               <span className={`shrink-0 text-[10.5px] font-semibold ${theme.textMuted}`}>
                                 ({merchant.count}×)
@@ -1639,19 +1738,32 @@ export function InsightsTab({
                             className={`w-full p-2.5 rounded-2xl flex items-center justify-between text-left cursor-pointer tactile-press ${theme.listRow}`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <span
-                                className={`w-9 h-9 rounded-2xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}
-                                style={{ backgroundColor: getCategoryAccentColor(category, index) }}
-                              >
-                                {category?.icon || '💸'}
-                              </span>
+                              {(() => {
+                                const badgeBg = getCategoryAccentColor(category, index);
+                                return (
+                                  <span
+                                    className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 ${theme.iconBadge}`}
+                                    style={{ backgroundColor: badgeBg, color: getContrastInkColor(badgeBg, isDark) }}
+                                  >
+                                    <AppIcon icon={category?.icon || 'arrow-up-right'} fallback="arrow-up-right" className="w-4 h-4" />
+                                  </span>
+                                );
+                              })()}
                               <div className="min-w-0">
                                 <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>
                                   {cleanNote || category?.name || 'Expense'}
                                 </p>
-                                <p className={`text-[11px] font-semibold truncate ${theme.textMuted}`}>
-                                  {account?.name || 'Account'} · {formatDayGroupLabel(tx.created_at)}
-                                  {isSplit ? ` · 🤝 of ${formatAmount(tx.amount)}` : ''}
+                                <p className={`text-[11px] font-semibold truncate flex items-center gap-1 ${theme.textMuted}`}>
+                                  <span className="truncate">
+                                    {account?.name || 'Account'} · {formatDayGroupLabel(tx.created_at)}
+                                  </span>
+                                  {isSplit && (
+                                    <span className="inline-flex items-center gap-0.5 shrink-0">
+                                      <span>·</span>
+                                      <Handshake className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                      <span>of {formatAmount(tx.amount)}</span>
+                                    </span>
+                                  )}
                                 </p>
                               </div>
                             </div>
@@ -1659,7 +1771,7 @@ export function InsightsTab({
                               <span className={`text-xs font-display font-bold tabular-nums ${theme.textPrimary}`}>
                                 -{formatAmount(personalAmt, { signed: false })}
                               </span>
-                              <span className={`text-sm font-bold opacity-45 ${theme.textMuted}`} aria-hidden="true">›</span>
+                              <ChevronRight className={`w-4 h-4 opacity-45 shrink-0 ${theme.textMuted}`} aria-hidden="true" />
                             </div>
                           </button>
                         );
@@ -1679,7 +1791,7 @@ export function InsightsTab({
           {!hasActivity && recurring.count === 0 ? (
             <EmptyState
               theme={theme}
-              icon="🌊"
+              icon="waves-horizontal"
               title={`No cash flow in ${analyticsData.windowLabel}`}
               subtitle="Log income, expenses, or transfers to see where your money flows and recurring subscriptions."
             />
@@ -1690,10 +1802,17 @@ export function InsightsTab({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
                       <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>Cash Flow Stream</h4>
-                      <p className={`text-[11px] font-semibold ${theme.textMuted}`}>
-                        {focusedSankeyNode
-                          ? `${focusedSankeyNode.icon} ${focusedSankeyNode.name}: ${formatAmount(focusedSankeyNode.amount)} (${focusedSankeyNode.sharePct}% of pool)`
-                          : `Total pool: ${formatAmount(sankey.pool)} · Tap any stream to highlight`}
+                      <p className={`text-[11px] font-semibold flex items-center gap-1.5 ${theme.textMuted}`}>
+                        {focusedSankeyNode ? (
+                          <>
+                            <AppIcon icon={focusedSankeyNode.icon} className="w-3.5 h-3.5" />
+                            <span>
+                              {focusedSankeyNode.name}: {formatAmount(focusedSankeyNode.amount)} ({focusedSankeyNode.sharePct}% of pool)
+                            </span>
+                          </>
+                        ) : (
+                          `Total pool: ${formatAmount(sankey.pool)} · Tap any stream to highlight`
+                        )}
                       </p>
                     </div>
                     {sankey.surplus > 0 ? (
@@ -1731,8 +1850,9 @@ export function InsightsTab({
                                 style={{ backgroundColor: src.color }}
                                 aria-hidden="true"
                               />
-                              <span className={`text-[10.5px] font-display font-bold truncate ${theme.textPrimary}`}>
-                                {src.icon} {src.name}
+                              <span className={`inline-flex items-center gap-1 text-[10.5px] font-display font-bold truncate ${theme.textPrimary}`}>
+                                <AppIcon icon={src.icon} className="w-3 h-3" />
+                                <span className="truncate">{src.name}</span>
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums mt-0.5">
@@ -1822,8 +1942,9 @@ export function InsightsTab({
                                 style={{ backgroundColor: tgt.color }}
                                 aria-hidden="true"
                               />
-                              <span className={`text-[10.5px] font-display font-bold truncate ${tgt.isSavings ? theme.incomeText : theme.textPrimary}`}>
-                                {tgt.icon} {tgt.name}
+                              <span className={`inline-flex items-center gap-1 text-[10.5px] font-display font-bold truncate ${tgt.isSavings ? theme.incomeText : theme.textPrimary}`}>
+                                <AppIcon icon={tgt.icon} className="w-3 h-3" />
+                                <span className="truncate">{tgt.name}</span>
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-1 text-[10px] font-semibold tabular-nums mt-0.5">
@@ -1872,10 +1993,13 @@ export function InsightsTab({
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className={`w-8 h-8 rounded-2xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}
-                            style={{ backgroundColor: item.color }}
+                            className={`w-8 h-8 rounded-2xl flex items-center justify-center shrink-0 ${theme.iconBadge}`}
+                            style={{
+                              backgroundColor: item.color || theme.accentHex,
+                              color: getContrastInkColor(item.color || theme.accentHex, isDark)
+                            }}
                           >
-                            {item.icon}
+                            <AppIcon icon={item.icon} fallback="repeat" className="w-4 h-4" />
                           </span>
                           <div className="min-w-0">
                             <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>{item.name}</p>
@@ -1918,8 +2042,9 @@ export function InsightsTab({
                       {analyticsData.walletCashflow.map((account) => (
                         <div key={account.id} className={`p-2.5 rounded-2xl space-y-1.5 ${subtleWellClass}`}>
                           <div className="flex items-center justify-between text-xs tabular-nums gap-2">
-                            <span className={`font-display font-bold truncate ${theme.textPrimary}`}>
-                              {account.icon} {account.name}
+                            <span className={`inline-flex items-center gap-1.5 min-w-0 font-display font-bold truncate ${theme.textPrimary}`}>
+                              <AppIcon icon={account.icon} fallback="credit-card" className="w-3.5 h-3.5" />
+                              <span className="truncate">{account.name}</span>
                             </span>
                             <span
                               className={`font-display font-bold shrink-0 ${
@@ -1940,9 +2065,12 @@ export function InsightsTab({
                             <span className={theme.incomeText}>In +{formatAmount(account.inflow, { signed: false })}</span>
                             <span className={theme.expenseText}>Out -{formatAmount(account.outflow, { signed: false })}</span>
                             {account.transferNet !== 0 && (
-                              <span className={theme.transferText}>
-                                ⇄ {account.transferNet > 0 ? '+' : '-'}
-                                {formatAmount(Math.abs(account.transferNet), { signed: false })}
+                              <span className={`inline-flex items-center gap-0.5 ${theme.transferText}`}>
+                                <ArrowLeftRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>
+                                  {account.transferNet > 0 ? '+' : '-'}
+                                  {formatAmount(Math.abs(account.transferNet), { signed: false })}
+                                </span>
                               </span>
                             )}
                             <span>{account.expenseSharePct}% share</span>
@@ -1966,8 +2094,9 @@ export function InsightsTab({
                         <div className="space-y-1.5">
                           {analyticsData.incomeBreakdown.map((inc) => (
                             <div key={inc.id} className="flex items-center justify-between gap-2 text-xs tabular-nums">
-                              <span className={`min-w-0 font-display font-bold truncate ${theme.textPrimary}`}>
-                                {inc.icon} {inc.name}
+                              <span className={`inline-flex items-center gap-1.5 min-w-0 font-display font-bold truncate ${theme.textPrimary}`}>
+                                <AppIcon icon={inc.icon} fallback="wallet" className="w-3.5 h-3.5" />
+                                <span className="truncate">{inc.name}</span>
                               </span>
                               <span className={`shrink-0 font-display font-bold ${theme.incomeText}`}>
                                 +{formatAmount(inc.amount, { signed: false })} ({inc.pct}%)
@@ -1981,7 +2110,10 @@ export function InsightsTab({
                     {hasSplitLedgerActivity && (
                       <div className={`${analyticsData.incomeBreakdown?.length > 0 ? `pt-2.5 border-t border-dashed ${theme.divider}` : ''} space-y-1.5`}>
                         <div className="flex items-center justify-between text-xs">
-                          <h4 className={`text-xs font-display font-bold ${theme.textPrimary}`}>🤝 Split Recovery</h4>
+                          <h4 className={`inline-flex items-center gap-1.5 text-xs font-display font-bold ${theme.textPrimary}`}>
+                            <Handshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>Split Recovery</span>
+                          </h4>
                           <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
                             {splitRecoveryPct}% recovered
                           </span>
@@ -2015,8 +2147,9 @@ export function InsightsTab({
                     {analyticsData.transferVolume > 0 && (
                       <div className={`pt-2 border-t border-dashed flex items-center justify-between gap-2 text-[11px] font-semibold ${theme.divider}`}>
                         <span className={theme.textMuted}>Internal Transfers ({analyticsData.transferCount})</span>
-                        <span className={`font-display font-bold tabular-nums ${theme.transferText}`}>
-                          ⇄ {formatAmount(analyticsData.transferVolume)}
+                        <span className={`inline-flex items-center gap-1 font-display font-bold tabular-nums ${theme.transferText}`}>
+                          <ArrowLeftRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span>{formatAmount(analyticsData.transferVolume)}</span>
                         </span>
                       </div>
                     )}

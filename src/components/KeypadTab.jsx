@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { ACCOUNT_COLORS } from '../constants';
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  ArrowUpRight,
+  Calendar,
+  Handshake,
+  Receipt,
+  RotateCw
+} from 'lucide-react';
+import { ACCOUNT_COLORS, getContrastInkColor } from '../constants';
 import {
   convertCurrencyAmount,
   DEFAULT_RATES_USD,
@@ -17,12 +27,40 @@ import {
   isSettlementTx
 } from '../analytics';
 import { playQuickChip } from '../sounds';
+import { AppIcon } from './AppIcon';
 import { SegmentedControl, SelectionChip, SplitSharePicker } from './Controls';
 
 const ENTRY_TYPE_OPTIONS = [
-  { id: 'expense', label: '💸 Expense' },
-  { id: 'income', label: '💰 Income' },
-  { id: 'transfer', label: '⇄ Transfer' }
+  {
+    id: 'expense',
+    ariaLabel: 'Expense',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Expense</span>
+      </span>
+    )
+  },
+  {
+    id: 'income',
+    ariaLabel: 'Income',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Income</span>
+      </span>
+    )
+  },
+  {
+    id: 'transfer',
+    ariaLabel: 'Transfer',
+    label: (
+      <span className="inline-flex items-center gap-1">
+        <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>Transfer</span>
+      </span>
+    )
+  }
 ];
 
 const QUICK_ADD_DEFAULT = [50, 100, 500, 1000];
@@ -274,9 +312,10 @@ export function KeypadTab({
                 playQuickChip();
                 onSelectTab('wallets');
               }}
-              className={`text-[10.5px] font-display font-bold tactile-press ${theme.textAccent}`}
+              className={`inline-flex items-center gap-1 text-[10.5px] font-display font-bold tactile-press ${theme.textAccent}`}
             >
-              View all →
+              <span>View all</span>
+              <ArrowRight className="w-3 h-3 shrink-0" aria-hidden="true" />
             </button>
           ) : (
             <span className={`text-[10.5px] font-semibold ${theme.textMuted}`}>Click to edit</span>
@@ -311,14 +350,20 @@ export function KeypadTab({
               >
                 <div className="flex items-center gap-2.5 flex-1 min-w-0">
                   <span
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm shrink-0 ${theme.iconBadge}`}
-                    style={{ backgroundColor: badgeColor }}
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.iconBadge}`}
+                    style={{ backgroundColor: badgeColor, color: getContrastInkColor(badgeColor, theme.isDark) }}
                   >
-                    {tx.type === 'transfer'
-                      ? '⇄'
-                      : isSettlement
-                      ? '🤝'
-                      : resolved.category?.icon || (tx.type === 'income' ? '💰' : '💸')}
+                    <AppIcon
+                      icon={
+                        tx.type === 'transfer'
+                          ? 'arrow-left-right'
+                          : isSettlement
+                          ? 'handshake'
+                          : resolved.category?.icon || (tx.type === 'income' ? 'arrow-down-left' : 'arrow-up-right')
+                      }
+                      fallback={tx.type === 'income' ? 'arrow-down-left' : 'arrow-up-right'}
+                      className="w-4 h-4"
+                    />
                   </span>
                   <div className="min-w-0">
                     <p className={`text-xs font-display font-bold truncate ${theme.textPrimary}`}>
@@ -360,7 +405,7 @@ export function KeypadTab({
       </div>
     ) : (
       <div className={`${visibilityClass} flex-col items-center justify-center text-center p-4 rounded-3xl ${theme.card}`}>
-        <span className="text-xl mb-1" aria-hidden="true">🧾</span>
+        <Receipt className={`w-5 h-5 mb-1.5 opacity-80 ${theme.textMuted}`} aria-hidden="true" />
         <p className={`text-xs font-display font-bold ${theme.textPrimary}`}>No recent entries</p>
         <p className={`text-[11px] font-medium mt-0.5 ${theme.textMuted}`}>
           Transactions you log appear here for quick editing.
@@ -399,7 +444,7 @@ export function KeypadTab({
                   isCustomDate ? `${theme.transferBadge} border ${theme.badgeBorder}` : theme.pillIdle
                 }`}
               >
-                <span aria-hidden="true">📅</span>
+                <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{dateChipLabel}</span>
                 <input
                   type="date"
@@ -427,7 +472,7 @@ export function KeypadTab({
                     isSplitActive ? `${theme.transferBadge} border ${theme.badgeBorder}` : theme.pillIdle
                   }`}
                 >
-                  <span className="shrink-0" aria-hidden="true">🤝</span>
+                  <Handshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{isSplitActive ? splitBadgeText : 'Split'}</span>
                 </button>
               )}
@@ -512,8 +557,8 @@ export function KeypadTab({
                     onClick={() => onApplyPreset(preset)}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold flex items-center gap-1 shrink-0 tactile-press ${theme.chipSoft}`}
                   >
-                    <span className={`text-[10px] opacity-70 ${theme.textMuted}`} aria-hidden="true">↻</span>
-                    <span>{preset.icon}</span>
+                    <RotateCw className={`w-3 h-3 opacity-70 shrink-0 ${theme.textMuted}`} aria-hidden="true" />
+                    <AppIcon icon={preset.icon} className="w-3.5 h-3.5" />
                     <span className="max-w-[74px] truncate">{preset.label}</span>
                     <span className={`tabular-nums ${theme.textMuted}`}>
                       {formatCurrencyAmount(preset.amount, presetCurrency)}
@@ -562,8 +607,9 @@ export function KeypadTab({
               style={{ backgroundColor: selectedAccount.color || theme.accentHex }}
               aria-hidden="true"
             />
-            <span className={`font-bold ${theme.textSecondary}`}>
-              {selectedAccount.icon} {selectedAccount.name}
+            <span className={`inline-flex items-center gap-1 font-bold ${theme.textSecondary}`}>
+              <AppIcon icon={selectedAccount.icon} fallback="credit-card" className="w-3.5 h-3.5" />
+              <span>{selectedAccount.name}</span>
             </span>
             <span>·</span>
             <span className="tabular-nums">
@@ -571,7 +617,7 @@ export function KeypadTab({
             </span>
             {numericAmount > 0 && !privacyMode && (
               <>
-                <span aria-hidden="true">→</span>
+                <ArrowRight className="w-3 h-3 shrink-0 opacity-75" aria-hidden="true" />
                 <span
                   className={`font-display font-bold tabular-nums ${
                     willOverdraw ? theme.expenseText : entryType === 'income' ? theme.incomeText : theme.textSecondary
@@ -598,11 +644,13 @@ export function KeypadTab({
                 {entryType === 'transfer' && destinationAccount && (
                   <>
                     <span className="opacity-45">|</span>
-                    <span className={`font-bold ${theme.textSecondary}`}>
-                      {destinationAccount.icon} {destinationAccount.name}
+                    <span className={`inline-flex items-center gap-1 font-bold ${theme.textSecondary}`}>
+                      <AppIcon icon={destinationAccount.icon} fallback="credit-card" className="w-3.5 h-3.5" />
+                      <span>{destinationAccount.name}</span>
                     </span>
-                    <span className={`font-display font-bold tabular-nums ${projectedDestinationBalance < 0 ? theme.expenseText : theme.incomeText}`}>
-                      → {formatCurrencyAmount(projectedDestinationBalance, destCurrency)}
+                    <span className={`inline-flex items-center gap-1 font-display font-bold tabular-nums ${projectedDestinationBalance < 0 ? theme.expenseText : theme.incomeText}`}>
+                      <ArrowRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>{formatCurrencyAmount(projectedDestinationBalance, destCurrency)}</span>
                     </span>
                   </>
                 )}
@@ -623,9 +671,10 @@ export function KeypadTab({
               <button
                 type="button"
                 onClick={onSwapTransferAccounts}
-                className={`text-[11px] font-display font-bold tactile-press ${theme.transferText}`}
+                className={`inline-flex items-center gap-1 text-[11px] font-display font-bold tactile-press ${theme.transferText}`}
               >
-                ⇄ Swap
+                <ArrowLeftRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>Swap</span>
               </button>
             )}
           </div>
@@ -651,7 +700,7 @@ export function KeypadTab({
                       setSelectedAccountId(account.id);
                     }}
                   >
-                    <span>{account.icon}</span>
+                    <AppIcon icon={account.icon} fallback="credit-card" className="w-3.5 h-3.5" />
                     <span>{account.name}</span>
                     <span className={`text-[11px] tabular-nums ${active ? 'opacity-90 font-extrabold' : 'opacity-75'}`}>
                       {privacyMode
@@ -684,7 +733,8 @@ export function KeypadTab({
                           setDestinationAccountId(account.id);
                         }}
                       >
-                        <span>→ {account.icon}</span>
+                        <ArrowRight className="w-3 h-3 shrink-0 opacity-75" aria-hidden="true" />
+                        <AppIcon icon={account.icon} fallback="credit-card" className="w-3.5 h-3.5" />
                         <span>{account.name}</span>
                         <span className={`text-[11px] tabular-nums ${active ? 'opacity-90 font-extrabold' : 'opacity-75'}`}>
                           {privacyMode
@@ -775,7 +825,7 @@ export function KeypadTab({
                       setSelectedCategoryId(category.id);
                     }}
                   >
-                    <span>{category.icon}</span>
+                    <AppIcon icon={category.icon} fallback="circle-dollar-sign" className="w-3.5 h-3.5" />
                     <span>{category.name}</span>
                   </SelectionChip>
                 ))
@@ -838,16 +888,36 @@ export function KeypadTab({
         <button
           type="button"
           onClick={onSubmitTransaction}
-          className={`w-full py-2.5 sm:py-3 md:py-3.5 rounded-full font-display font-semibold text-sm tracking-wide transition-all duration-150 tactile-press shrink-0 ${
+          className={`w-full py-2.5 sm:py-3 md:py-3.5 rounded-full font-display font-semibold text-sm tracking-wide inline-flex items-center justify-center gap-1.5 transition-all duration-150 tactile-press shrink-0 ${
             numericAmount <= 0 ? theme.ctaIdle : primaryBtnClass
           }`}
         >
-          {isSplitActive
-            ? numericAmount > 0 && !splitPreview.invalid && !privacyMode
-              ? `Save Split · Mine ${formatCurrencyAmount(splitPreview.myShare, activeCurrency)}`
-              : 'Save Split 🤝'
-            : `Save ${entryType === 'transfer' ? 'Transfer ⇄' : entryType === 'income' ? 'Income 💰' : 'Expense 💸'}`}
-          {isCustomDate ? ` · ${dateChipLabel}` : ''}
+          {isSplitActive ? (
+            numericAmount > 0 && !splitPreview.invalid && !privacyMode ? (
+              <span>Save Split · Mine {formatCurrencyAmount(splitPreview.myShare, activeCurrency)}</span>
+            ) : (
+              <>
+                <span>Save Split</span>
+                <Handshake className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </>
+            )
+          ) : entryType === 'transfer' ? (
+            <>
+              <span>Save Transfer</span>
+              <ArrowLeftRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </>
+          ) : entryType === 'income' ? (
+            <>
+              <span>Save Income</span>
+              <ArrowDownLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              <span>Save Expense</span>
+              <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </>
+          )}
+          {isCustomDate ? <span>· {dateChipLabel}</span> : null}
         </button>
 
         <div className={`hidden xl:flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl text-[11px] font-semibold shrink-0 ${theme.well} ${theme.textMuted}`}>
@@ -879,9 +949,10 @@ export function KeypadTab({
                       playQuickChip();
                       onSelectTab('analytics');
                     }}
-                    className={`text-[10.5px] font-display font-bold tactile-press ${theme.textAccent}`}
+                    className={`inline-flex items-center gap-1 text-[10.5px] font-display font-bold tactile-press ${theme.textAccent}`}
                   >
-                    Insights →
+                    <span>Insights</span>
+                    <ArrowRight className="w-3 h-3 shrink-0" aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -918,7 +989,10 @@ export function KeypadTab({
                   }}
                   className={`w-full px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-[11px] font-display font-bold tactile-press ${theme.transferSoft}`}
                 >
-                  <span className="truncate">🤝 Owed to you</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                    <Handshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Owed to you</span>
+                  </span>
                   <span className="tabular-nums truncate max-w-[140px]">
                     {(splitSummary.pendingByCurrency?.length ? splitSummary.pendingByCurrency : [{ currency: baseHome, amount: splitSummary.totalPendingOwed }])
                       .map((entry) =>

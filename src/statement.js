@@ -6,6 +6,7 @@ import {
   isSplitExpense,
   resolvePeriodWindow
 } from './analytics.js';
+import { renderIconSvgHtml } from './iconRegistry.js';
 
 const MS_PER_DAY = 86400000;
 
@@ -298,7 +299,7 @@ export function buildStatementModel({
         dateLabel: meta.dateLabel,
         timeLabel: meta.timeLabel,
         title,
-        icon: tx.type === 'transfer' ? '⇄' : meta.isSettlement ? '🤝' : meta.category?.icon || '',
+        icon: tx.type === 'transfer' ? 'arrow-left-right' : meta.isSettlement ? 'handshake' : meta.category?.icon || '',
         typeLabel,
         details: detailParts.join(' · '),
         credit,
@@ -324,7 +325,7 @@ export function buildStatementModel({
       id: acct.id,
       name: acct.name || 'Account',
       type: acct.type || 'Account',
-      icon: acct.icon || '💳',
+      icon: acct.icon || 'credit-card',
       color: acct.color || '#007A3D',
       currency,
       decimals,
@@ -397,7 +398,7 @@ export function buildStatementModel({
           categoryBreakdownMap.set(catKey, {
             key: catKey,
             name: meta.category?.name || 'Uncategorized',
-            icon: meta.category?.icon || '📦',
+            icon: meta.category?.icon || 'package',
             currency: srcCurr,
             total: 0,
             count: 0
@@ -488,7 +489,7 @@ export function buildStatementModel({
       accountLabel,
       accountColor: (dstInSelected && !srcInSelected ? meta.destAcct?.color : meta.sourceAcct?.color) || '#007A3D',
       title,
-      icon: tx.type === 'transfer' ? '⇄' : meta.isSettlement ? '🤝' : meta.category?.icon || '',
+      icon: tx.type === 'transfer' ? 'arrow-left-right' : meta.isSettlement ? 'handshake' : meta.category?.icon || '',
       typeLabel,
       details: detailParts.join(' · '),
       credit,
@@ -698,6 +699,19 @@ export const STATEMENT_PRINT_CSS = `
     margin-right: 6px;
     vertical-align: middle;
   }
+  .vs-inline-icon {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    vertical-align: -2px;
+    margin-right: 4px;
+    flex-shrink: 0;
+  }
+  .vs-inline-emoji {
+    display: inline-block;
+    margin-right: 4px;
+    line-height: 1;
+  }
   .vs-badge {
     display: inline-block;
     padding: 1.5px 6px;
@@ -892,7 +906,7 @@ export function buildStatementBodyMarkup(model) {
             (cat) => `
           <div class="vs-cat-chip">
             <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-              ${escapeStatementHtml(cat.icon)} <strong>${escapeStatementHtml(cat.name)}</strong>
+              ${renderIconSvgHtml(cat.icon, { size: 13 })}<strong>${escapeStatementHtml(cat.name)}</strong>
               <span class="vs-muted">(${cat.count})</span>
             </span>
             <span class="vs-mono" style="white-space:nowrap;font-weight:700;">
@@ -949,7 +963,7 @@ export function buildStatementBodyMarkup(model) {
                       <span>${escapeStatementHtml(row.accountLabel)}</span>
                     </td>
                     <td>
-                      <strong>${row.icon ? `${escapeStatementHtml(row.icon)} ` : ''}${escapeStatementHtml(row.title)}</strong>
+                      <strong>${row.icon ? renderIconSvgHtml(row.icon, { size: 13, fallback: '' }) : ''}${escapeStatementHtml(row.title)}</strong>
                       <span class="vs-badge" style="margin-left:5px;">${escapeStatementHtml(row.typeLabel)}</span>
                       ${row.details ? `<div class="vs-muted" style="font-size:10px;margin-top:1.5px;">${escapeStatementHtml(row.details)}</div>` : ''}
                     </td>
@@ -987,7 +1001,7 @@ export function buildStatementBodyMarkup(model) {
       <div>
         <div class="vs-acct-banner" style="border-left-color:${escapeStatementHtml(acct.color)}">
           <div>
-            <strong class="vs-display" style="font-size:13px;">${escapeStatementHtml(acct.icon)} ${escapeStatementHtml(acct.name)}</strong>
+            <strong class="vs-display" style="font-size:13px;">${renderIconSvgHtml(acct.icon || 'credit-card', { size: 14 })}${escapeStatementHtml(acct.name)}</strong>
             <span class="vs-muted" style="font-size:11px;"> · ${escapeStatementHtml(acct.type)} · ${escapeStatementHtml(acct.currency)}</span>
           </div>
           <div class="vs-mono" style="font-size:11px;">
@@ -1023,7 +1037,7 @@ export function buildStatementBodyMarkup(model) {
                         ${row.timeLabel ? `<div class="vs-muted" style="font-size:9.5px;">${escapeStatementHtml(row.timeLabel)}</div>` : ''}
                       </td>
                       <td>
-                        <strong>${row.icon ? `${escapeStatementHtml(row.icon)} ` : ''}${escapeStatementHtml(row.title)}</strong>
+                        <strong>${row.icon ? renderIconSvgHtml(row.icon, { size: 13, fallback: '' }) : ''}${escapeStatementHtml(row.title)}</strong>
                         <span class="vs-badge" style="margin-left:5px;">${escapeStatementHtml(row.typeLabel)}</span>
                         ${row.details ? `<div class="vs-muted" style="font-size:10px;margin-top:1.5px;">${escapeStatementHtml(row.details)}</div>` : ''}
                       </td>

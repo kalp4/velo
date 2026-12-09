@@ -1,4 +1,5 @@
 import React from 'react';
+import { X } from 'lucide-react';
 import { BrandLogo } from './Controls';
 
 export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, onRemoveSavedAccount }) {
@@ -76,10 +77,10 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
                     type="button"
                     aria-label={`Remove ${profile.email} from saved accounts`}
                     onClick={(e) => onRemoveSavedAccount(profile.email, e)}
-                    className={`w-8 h-8 flex items-center justify-center text-xs rounded-full font-bold shrink-0 transition-colors ${theme.textMuted} ${theme.expenseHoverText}`}
+                    className={`w-8 h-8 flex items-center justify-center rounded-full shrink-0 transition-colors ${theme.textMuted} ${theme.expenseHoverText}`}
                     title="Remove saved account"
                   >
-                    ✕
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               ))}

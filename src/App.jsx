@@ -117,6 +117,8 @@ import {
   setSoundEnabled,
   unlockAudio
 } from './sounds';
+import { Moon, Sun } from 'lucide-react';
+import { CurrencyBadge } from './components/AppIcon';
 import { BrandLogo, NavIcon } from './components/Controls';
 import { AuthScreen } from './components/AuthScreen';
 import { KeypadTab } from './components/KeypadTab';
@@ -3194,7 +3196,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           note: cleanNote || '',
           amount,
           currency,
-          icon: category?.icon || (entryType === 'income' ? '💰' : '💸'),
+          icon: category?.icon || (entryType === 'income' ? 'arrow-down-left' : 'arrow-up-right'),
           categoryId: category?.id || tx.category_id || '',
           walletId: tx.wallet_id || '',
           score: 1 + recencyWeight
@@ -3486,12 +3488,14 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
         {secondaryBalanceEntries.map((entry) => (
           <span
             key={entry.code}
-            className={`px-2 py-0.5 rounded-full text-[10px] font-display font-bold tabular-nums ${theme.well} ${theme.textSecondary}`}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-display font-bold tabular-nums ${theme.well} ${theme.textSecondary}`}
           >
-            {entry.flag}{' '}
-            {privacyMode
-              ? `${entry.symbol}••••`
-              : formatCurrencyAmount(entry.amount, entry.code, { minimumFractionDigits: entry.decimals })}
+            <CurrencyBadge code={entry.code} variant="code" size="xs" theme={theme} />
+            <span>
+              {privacyMode
+                ? `${entry.symbol}••••`
+                : formatCurrencyAmount(entry.amount, entry.code, { minimumFractionDigits: entry.decimals })}
+            </span>
           </span>
         ))}
       </div>
@@ -3594,9 +3598,9 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             }}
             aria-label={`Switch ${theme.name} to ${isDark ? 'Light' : 'Dark'} mode`}
             title={`Switch ${theme.name} to ${isDark ? 'Light' : 'Dark'} mode`}
-            className={`w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 tactile-press ${theme.pillIdle}`}
+            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 tactile-press ${theme.pillIdle}`}
           >
-            {isDark ? '☀️' : '🌙'}
+            {isDark ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
           </button>
         </div>
 
