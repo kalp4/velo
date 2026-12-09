@@ -9,7 +9,7 @@ import {
   isSettlementTx
 } from '../analytics';
 import { playQuickChip } from '../sounds';
-import { EmptyState, SegmentedControl, SelectionChip } from './Controls';
+import { EmptyState, SegmentedControl, SelectionChip, StatementDownloadButton } from './Controls';
 
 const ACTIVITY_TYPE_FILTERS = [
   { id: 'all', label: 'All', ariaLabel: 'All transactions' },
@@ -476,21 +476,7 @@ export function AccountsTab({
                 </button>
               )}
               {onOpenStatement && accounts.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    playQuickChip();
-                    onOpenStatement();
-                  }}
-                  aria-label="Download printable statement"
-                  title="Download printable statement"
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold flex items-center gap-1 border tactile-press ${theme.pillIdle} ${theme.badgeBorder}`}
-                >
-                  <svg className="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
-                  </svg>
-                  <span>Statement</span>
-                </button>
+                <StatementDownloadButton theme={theme} onClick={onOpenStatement} />
               )}
             </div>
           </div>

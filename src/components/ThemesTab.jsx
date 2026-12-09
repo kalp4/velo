@@ -1195,7 +1195,7 @@ export function ThemesTab({
                     id="custom-theme-name"
                     type="text"
                     maxLength={32}
-                    placeholder="e.g. Cyber Matcha"
+                    placeholder="e.g. Espresso"
                     value={draft.name}
                     onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
                     className={`w-full rounded-2xl px-3.5 py-2.5 text-[16px] md:text-xs leading-snug font-display font-bold focus:outline-none ${theme.input}`}

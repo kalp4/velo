@@ -47,7 +47,13 @@ test('all 13 built-in theme families provide both dark and light modes meeting W
   assert.equal(BUILT_IN_THEME_FAMILIES.length, 13, 'Expected 13 dual-mode theme families');
   assert.equal(CURATED_THEMES.length, 12, 'Expected 12 curated theme families');
 
+  const uniqueNames = new Set(BUILT_IN_THEME_FAMILIES.map((f) => f.name?.trim()).filter(Boolean));
+  assert.equal(uniqueNames.size, BUILT_IN_THEME_FAMILIES.length, 'Built-in theme names must be unique and non-empty');
+  assert.equal(resolveThemeDefinition('preset:arctic-indigo', 'light', false, []).name, 'Indigo');
+  assert.equal(resolveThemeDefinition('default', 'dark', true, []).name, 'Lime');
+
   for (const family of BUILT_IN_THEME_FAMILIES) {
+    assert.ok(family.tagline && family.tagline.trim().length > 0, `${family.name}: must include a tagline`);
     assert.ok(family.dark && family.light, `${family.name}: must define both dark and light palettes`);
     const isSig = Boolean(family.isSignature);
 

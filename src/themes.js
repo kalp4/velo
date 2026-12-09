@@ -240,8 +240,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'default',
     family: 'default',
-    name: 'Electric Citrus',
-    tagline: 'Midnight indigo, zesty lime & lush emerald',
+    name: 'Lime',
+    tagline: 'Navy, cream & lime',
     nativeMode: 'dark',
     isSignature: true,
     dark: OBSIDIAN_PALETTE,
@@ -250,8 +250,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'hyper-cobalt',
     family: 'preset:hyper-cobalt',
-    name: 'Hyper Cobalt',
-    tagline: 'Deep sapphire & vivid sky blue',
+    name: 'Cobalt',
+    tagline: 'Deep blue & crisp sky',
     nativeMode: 'dark',
     dark: {
       canvas: '#111936',
@@ -283,8 +283,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'crimson-pulse',
     family: 'preset:crimson-pulse',
-    name: 'Crimson Pulse',
-    tagline: 'Velvet cherry & juicy berry red',
+    name: 'Cherry',
+    tagline: 'Maroon, blush & cherry',
     nativeMode: 'dark',
     dark: {
       canvas: '#24111A',
@@ -316,8 +316,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'solar-flare',
     family: 'preset:solar-flare',
-    name: 'Solar Flare',
-    tagline: 'Roasted cocoa & bright mango gold',
+    name: 'Honey',
+    tagline: 'Espresso brown & warm amber',
     nativeMode: 'dark',
     dark: {
       canvas: '#23180E',
@@ -349,8 +349,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'ultra-violet',
     family: 'preset:ultra-violet',
-    name: 'Ultra Violet',
-    tagline: 'Royal grape & vibrant violet',
+    name: 'Lavender',
+    tagline: 'Deep plum & soft violet',
     nativeMode: 'dark',
     dark: {
       canvas: '#1B1333',
@@ -382,8 +382,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'cyber-cyan',
     family: 'preset:cyber-cyan',
-    name: 'Cyber Cyan',
-    tagline: 'Deep ocean reef & bright lagoon teal',
+    name: 'Ocean',
+    tagline: 'Deep teal & bright aqua',
     nativeMode: 'dark',
     dark: {
       canvas: '#0E2029',
@@ -415,8 +415,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'acid-emerald',
     family: 'preset:acid-emerald',
-    name: 'Acid Emerald',
-    tagline: 'Lush forest & vivid emerald green',
+    name: 'Matcha',
+    tagline: 'Pine green & fresh mint',
     nativeMode: 'dark',
     dark: {
       canvas: '#0E2219',
@@ -448,8 +448,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'hot-magenta',
     family: 'preset:hot-magenta',
-    name: 'Hot Magenta',
-    tagline: 'Berry orchid & vibrant flamingo pink',
+    name: 'Rose',
+    tagline: 'Dark plum & soft pink',
     nativeMode: 'dark',
     dark: {
       canvas: '#241226',
@@ -481,8 +481,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'swiss-mono',
     family: 'preset:swiss-mono',
-    name: 'Swiss Mono',
-    tagline: 'Deep obsidian & crisp gallery chalk',
+    name: 'Paper & Ink',
+    tagline: 'Charcoal, gray & off-white',
     nativeMode: 'dark',
     dark: {
       canvas: '#16171C',
@@ -514,8 +514,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'inferno-orange',
     family: 'preset:inferno-orange',
-    name: 'Inferno Orange',
-    tagline: 'Warm terracotta & juicy tangelo',
+    name: 'Terracotta',
+    tagline: 'Warm clay, peach & rust',
     nativeMode: 'dark',
     dark: {
       canvas: '#24140F',
@@ -547,8 +547,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'golden-noir',
     family: 'preset:golden-noir',
-    name: 'Golden Noir',
-    tagline: 'Espresso bronze & rich butter gold',
+    name: 'Sand',
+    tagline: 'Warm beige, bronze & gold',
     nativeMode: 'light',
     dark: {
       canvas: '#211B11',
@@ -580,8 +580,8 @@ export const BUILT_IN_THEME_FAMILIES = [
   {
     id: 'arctic-indigo',
     family: 'preset:arctic-indigo',
-    name: 'Arctic Indigo',
-    tagline: 'Twilight cobalt & vivid periwinkle',
+    name: 'Indigo',
+    tagline: 'Ice blue & deep indigo',
     nativeMode: 'light',
     dark: {
       canvas: '#141730',
@@ -614,7 +614,7 @@ export const BUILT_IN_THEME_FAMILIES = [
     id: 'max-verstappen',
     family: 'preset:max-verstappen',
     name: 'Max Verstappen',
-    tagline: 'Midnight paddock & vivid racing papaya',
+    tagline: 'Navy blue & racing orange',
     nativeMode: 'dark',
     dark: {
       canvas: '#0F1836',

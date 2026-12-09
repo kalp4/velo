@@ -17,7 +17,7 @@ import {
   isSplitExpense
 } from '../analytics';
 import { playQuickChip } from '../sounds';
-import { CurrencySearchPanel, EmptyState, SegmentedControl, SelectionChip } from './Controls';
+import { CurrencySearchPanel, EmptyState, SegmentedControl, SelectionChip, StatementDownloadButton } from './Controls';
 
 const RANGE_PRESETS = [
   { id: 'week', label: '7D' },
@@ -482,40 +482,22 @@ export function InsightsTab({
       {/* Control Strip */}
       <div className="space-y-2 shrink-0">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center md:items-start lg:items-center gap-2 lg:flex-1 lg:min-w-0">
-            <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 py-1.5 md:flex-wrap md:overflow-visible md:px-0 md:py-0.5">
-              {RANGE_PRESETS.map((preset) => (
-                <SelectionChip
-                  key={preset.id}
-                  theme={theme}
-                  active={analyticsRange === preset.id}
-                  onClick={() => {
-                    if (analyticsRange !== preset.id) playQuickChip();
-                    setAnalyticsRange(preset.id);
-                    setSelectedBarIdx(null);
-                    setSelectedBalanceIdx(null);
-                  }}
-                >
-                  {preset.label}
-                </SelectionChip>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                playQuickChip();
-                onOpenStatement?.();
-              }}
-              aria-label="Download printable statement"
-              title="Download printable statement"
-              className={`px-3.5 py-1.5 rounded-full text-[11px] font-display font-bold flex items-center gap-1.5 shrink-0 tactile-press ${theme.pillActive}`}
-            >
-              <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
-              </svg>
-              Statement
-            </button>
+          <div className="lg:flex-1 lg:min-w-0 flex gap-1.5 overflow-x-auto touch-pan-x overscroll-x-contain no-scrollbar px-0.5 py-1.5 md:flex-wrap md:overflow-visible md:px-0 md:py-0.5">
+            {RANGE_PRESETS.map((preset) => (
+              <SelectionChip
+                key={preset.id}
+                theme={theme}
+                active={analyticsRange === preset.id}
+                onClick={() => {
+                  if (analyticsRange !== preset.id) playQuickChip();
+                  setAnalyticsRange(preset.id);
+                  setSelectedBarIdx(null);
+                  setSelectedBalanceIdx(null);
+                }}
+              >
+                {preset.label}
+              </SelectionChip>
+            ))}
           </div>
 
           <div className="lg:w-[310px] xl:w-[340px] shrink-0">
@@ -560,6 +542,7 @@ export function InsightsTab({
             )}
 
             <div className="flex items-center gap-1.5 flex-wrap ml-auto">
+              {onOpenStatement && <StatementDownloadButton theme={theme} onClick={onOpenStatement} />}
               <button
                 type="button"
                 aria-expanded={showConverter}
