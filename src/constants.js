@@ -21,7 +21,7 @@ export {
 } from './iconCatalog.js';
 
 export const SHARED_ICLOUD_SHORTCUT_URL =
-  'https://www.icloud.com/shortcuts/0fc40c9a95954d928bb3c4fffbbd0262';
+  'https://www.icloud.com/shortcuts/22334bd03aa64ead93cb3646becf25e4';
 
 export const ACCOUNT_TYPES = ['UPI / Wallet', 'Cash', 'Bank', 'Card', 'Savings'];
 
