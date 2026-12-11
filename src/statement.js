@@ -793,13 +793,13 @@ export const STATEMENT_PRINT_CSS = `
 
 const BRAND_LOGO_MARK_SVG = `
   <svg width="36" height="36" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-    <rect x="13" y="25" width="40" height="28" rx="6.5" fill="#18181B" />
-    <rect x="20" y="15" width="7" height="14" rx="2.5" fill="#F26B5B" stroke="#18181B" stroke-width="2.2" />
-    <rect x="29" y="10" width="7" height="19" rx="2.5" fill="#52B788" stroke="#18181B" stroke-width="2.2" />
-    <rect x="38" y="5" width="7" height="24" rx="2.5" fill="#F4B942" stroke="#18181B" stroke-width="2.2" />
-    <rect x="12" y="24" width="40" height="27" rx="6.5" fill="#EFE6D5" stroke="#18181B" stroke-width="2.4" />
-    <rect x="40" y="33.5" width="13.5" height="8.5" rx="4.25" fill="#27272A" stroke="#18181B" stroke-width="2" />
-    <circle cx="44.5" cy="37.75" r="2" fill="#F4B942" />
+    <rect x="13" y="25" width="40" height="28" rx="6.5" fill="#0B0F19" />
+    <rect x="20" y="15" width="7" height="14" rx="2.5" fill="#38BDF8" stroke="#0B0F19" stroke-width="2.2" />
+    <rect x="29" y="10" width="7" height="19" rx="2.5" fill="#34D399" stroke="#0B0F19" stroke-width="2.2" />
+    <rect x="38" y="5" width="7" height="24" rx="2.5" fill="#C4F042" stroke="#0B0F19" stroke-width="2.2" />
+    <rect x="12" y="24" width="40" height="27" rx="6.5" fill="#DCE5F2" stroke="#0B0F19" stroke-width="2.4" />
+    <rect x="40" y="33.5" width="13.5" height="8.5" rx="4.25" fill="#1B2336" stroke="#0B0F19" stroke-width="2" />
+    <circle cx="44.5" cy="37.75" r="2" fill="#C4F042" />
   </svg>
 `;
 
