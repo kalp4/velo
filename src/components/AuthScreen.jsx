@@ -39,7 +39,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
             TOLV
           </h1>
           <p className={`mt-3 text-[11px] font-semibold uppercase tracking-[0.18em] ${theme.textSecondary}`}>
-            PERSONAL MONEY, QUIETLY IN SYNC
+            Personal Expense Tracking
           </p>
         </div>
 

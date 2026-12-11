@@ -41,6 +41,9 @@ The content is organized as follows:
 </file_summary>
 
 <directory_structure>
+.tmp.driveupload/
+  264382
+  266162
 api/
   keepalive.js
   rates.js
@@ -109,6 +112,121 @@ vite.config.js
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path=".tmp.driveupload/264382">
+0000000000000000000000000000000000000000 5e54a8ef5ba95172e3258427c971fa6a9944f3b6 kalp4 <kalppatel132008@gmail.com> 1794668806 +0530	update by push
+5e54a8ef5ba95172e3258427c971fa6a9944f3b6 3e045c3d08bb311df821d0c9f168fecc911f2c4d kalp4 <kalppatel132008@gmail.com> 1794669183 +0530	update by push
+3e045c3d08bb311df821d0c9f168fecc911f2c4d 45b3d91079269afc57ceae6efc2db4a7daeeee42 kalp4 <kalppatel132008@gmail.com> 1794669472 +0530	update by push
+45b3d91079269afc57ceae6efc2db4a7daeeee42 844bd517d760b61bbd76e8ee35a04ad2344cc02c kalp4 <kalppatel132008@gmail.com> 1794669696 +0530	update by push
+844bd517d760b61bbd76e8ee35a04ad2344cc02c 95057c72cf407aeb0fb3e3dd9d1a6eede02f13a2 kalp4 <kalppatel132008@gmail.com> 1794675461 +0530	update by push
+95057c72cf407aeb0fb3e3dd9d1a6eede02f13a2 b1fa092954d7aafbe34a67b7dac53789305c781f kalp4 <kalppatel132008@gmail.com> 1794677465 +0530	update by push
+b1fa092954d7aafbe34a67b7dac53789305c781f 4a644a87d42c9a5a1b56be36b64cb2d969271a34 kalp4 <kalppatel132008@gmail.com> 1794720092 +0530	update by push
+4a644a87d42c9a5a1b56be36b64cb2d969271a34 769a7a19e6a784ebd36dd992fb6e04bdfb7a0d4b kalp4 <kalppatel132008@gmail.com> 1794721088 +0530	update by push
+769a7a19e6a784ebd36dd992fb6e04bdfb7a0d4b 0095ebc1a74035d142d2d3b7d442c578446eb3f1 kalp4 <kalppatel132008@gmail.com> 1794722734 +0530	update by push
+0095ebc1a74035d142d2d3b7d442c578446eb3f1 41d2cc52db71073262c9c428b58f14ff40f6bcc7 kalp4 <kalppatel132008@gmail.com> 1794723863 +0530	update by push
+41d2cc52db71073262c9c428b58f14ff40f6bcc7 3e1e038145ac74184bd596a0b2f533bec2e55af8 kalp4 <kalppatel132008@gmail.com> 1794725289 +0530	update by push
+3e1e038145ac74184bd596a0b2f533bec2e55af8 d56acd488b3a8b497cf422ab3aa5b52d0cf02845 kalp4 <kalppatel132008@gmail.com> 1794731476 +0530	update by push
+d56acd488b3a8b497cf422ab3aa5b52d0cf02845 fc6afeb99bf31122e21678e537d479e8d21f6b8d kalp4 <kalppatel132008@gmail.com> 1794732382 +0530	update by push
+fc6afeb99bf31122e21678e537d479e8d21f6b8d 5103928d5ed9ec8a48625a3045262a815b52ffd6 kalp4 <kalppatel132008@gmail.com> 1794734782 +0530	update by push
+5103928d5ed9ec8a48625a3045262a815b52ffd6 48939a9b4db42826efc37e3631e124b33cd82d28 kalp4 <kalppatel132008@gmail.com> 1794735986 +0530	update by push
+48939a9b4db42826efc37e3631e124b33cd82d28 677057367b01536b69e54d2d54f84a1d18927563 kalp4 <kalppatel132008@gmail.com> 1794737034 +0530	update by push
+677057367b01536b69e54d2d54f84a1d18927563 817233f6ad8ea1df0344f7373a10861f6fc99498 kalp4 <kalppatel132008@gmail.com> 1794737713 +0530	update by push
+817233f6ad8ea1df0344f7373a10861f6fc99498 84047af478dc12c40cd552b4bc88ecae012b408e kalp4 <kalppatel132008@gmail.com> 1794738768 +0530	update by push
+84047af478dc12c40cd552b4bc88ecae012b408e 445fa9cc90ec8bd5a6eb7e26d29a742d45a36edd kalp4 <kalppatel132008@gmail.com> 1794739384 +0530	update by push
+445fa9cc90ec8bd5a6eb7e26d29a742d45a36edd d8c82b1ec392ceb6a57885dde7dacedc144739f6 kalp4 <kalppatel132008@gmail.com> 1794740314 +0530	update by push
+d8c82b1ec392ceb6a57885dde7dacedc144739f6 d47324a46ebccd29a57d513e9a8601383bb9ac20 kalp4 <kalppatel132008@gmail.com> 1794741312 +0530	update by push
+d47324a46ebccd29a57d513e9a8601383bb9ac20 a8697ba9be8cb093dea3b45c28ebfc6cd944f660 kalp4 <kalppatel132008@gmail.com> 1794743656 +0530	update by push
+a8697ba9be8cb093dea3b45c28ebfc6cd944f660 aad407f898268d463eb30f969dc692612f8c5407 kalp4 <kalppatel132008@gmail.com> 1794744377 +0530	update by push
+aad407f898268d463eb30f969dc692612f8c5407 91dbf31a8acc97c0a3ce72346c6c9381644654fe kalp4 <kalppatel132008@gmail.com> 1794745935 +0530	update by push
+91dbf31a8acc97c0a3ce72346c6c9381644654fe 3533c93333d874e9ddcd18866011b3a4c8a1a1e6 kalp4 <kalppatel132008@gmail.com> 1794746512 +0530	update by push
+3533c93333d874e9ddcd18866011b3a4c8a1a1e6 8ca8d5d0d0c97f3055ddba6f75e16ff0eda77509 kalp4 <kalppatel132008@gmail.com> 1794748377 +0530	update by push
+8ca8d5d0d0c97f3055ddba6f75e16ff0eda77509 910323fdf83d15702ddf66d9ad1a934726867b10 kalp4 <kalppatel132008@gmail.com> 1794748648 +0530	update by push
+910323fdf83d15702ddf66d9ad1a934726867b10 7513acc327916b57acb403498b686a3e610cc05f kalp4 <kalppatel132008@gmail.com> 1794751857 +0530	update by push
+7513acc327916b57acb403498b686a3e610cc05f 5e9c0a1e60641aef1f1ace888a055ca7306244a4 kalp4 <kalppatel132008@gmail.com> 1794758879 +0530	update by push
+5e9c0a1e60641aef1f1ace888a055ca7306244a4 509a1421668e3e59c5b176506ddd039e6fd33524 kalp4 <kalppatel132008@gmail.com> 1794759516 +0530	update by push
+509a1421668e3e59c5b176506ddd039e6fd33524 48223d9178a3778f9100c0bac7f3365ed09862aa kalp4 <kalppatel132008@gmail.com> 1794978983 +0530	fetch: fast-forward
+48223d9178a3778f9100c0bac7f3365ed09862aa 60f0bffb47c3dc023662b068d2f3b02af741f8b7 kalp4 <kalppatel132008@gmail.com> 1794980354 +0530	update by push
+60f0bffb47c3dc023662b068d2f3b02af741f8b7 950d4ee0ad4b8d9a190acde46c6822d3a5aa3d9e kalp4 <kalppatel132008@gmail.com> 1794980896 +0530	update by push
+950d4ee0ad4b8d9a190acde46c6822d3a5aa3d9e 09f6ab3955f2b962e7a65ff7f529e125cf134bd4 kalp4 <kalppatel132008@gmail.com> 1794993142 +0530	update by push
+09f6ab3955f2b962e7a65ff7f529e125cf134bd4 aee60c982547bdd9c80b60b7699a16e8993d96bd kalp4 <kalppatel132008@gmail.com> 1794994548 +0530	update by push
+aee60c982547bdd9c80b60b7699a16e8993d96bd c3c74c75a5b2f82e3d58f7b9b6f7423ab08ce288 kalp4 <kalppatel132008@gmail.com> 1794998976 +0530	update by push
+c3c74c75a5b2f82e3d58f7b9b6f7423ab08ce288 11f946bd4ba4f2ddc943d1453ee0ca1642549833 kalp4 <kalppatel132008@gmail.com> 1794999250 +0530	update by push
+11f946bd4ba4f2ddc943d1453ee0ca1642549833 20337de57e65a856d6f176894ae0806c61f0995d kalp4 <kalppatel132008@gmail.com> 1795002191 +0530	update by push
+20337de57e65a856d6f176894ae0806c61f0995d 5974f023c95d3b241ba4d721fd5de6bde7c2da6a kalp4 <kalppatel132008@gmail.com> 1795002466 +0530	update by push
+5974f023c95d3b241ba4d721fd5de6bde7c2da6a 46ba7c49f5189f72bc02f8da4632469b0c3c43b2 kalp4 <kalppatel132008@gmail.com> 1795016735 +0530	update by push
+46ba7c49f5189f72bc02f8da4632469b0c3c43b2 a4010953ef924d43a666c4855da4f28eef6bffa7 kalp4 <kalppatel132008@gmail.com> 1795103313 +0530	update by push
+a4010953ef924d43a666c4855da4f28eef6bffa7 2649acc63b7187582cec71e3fadbeeb250209591 kalp4 <kalppatel132008@gmail.com> 1795104252 +0530	update by push
+2649acc63b7187582cec71e3fadbeeb250209591 8f21a9a4b66fb63898c0db748de3bc604882cdcc kalp4 <kalppatel132008@gmail.com> 1795104450 +0530	update by push
+8f21a9a4b66fb63898c0db748de3bc604882cdcc 4eb2f2371af8d651183a6701d8e07463a97c338b kalp4 <kalppatel132008@gmail.com> 1795104753 +0530	update by push
+4eb2f2371af8d651183a6701d8e07463a97c338b a1daa3ee9066db62092bd5fb4f212259e957802d kalp4 <kalppatel132008@gmail.com> 1795190790 +0530	update by push
+a1daa3ee9066db62092bd5fb4f212259e957802d 78e4af671cf354adfae05b9cd81e3f2546fcf269 kalp4 <kalppatel132008@gmail.com> 1795457939 +0530	update by push
+78e4af671cf354adfae05b9cd81e3f2546fcf269 6b3aff2b7c6d6331f0f0954a5a19ce8f6ed33206 kalp4 <kalppatel132008@gmail.com> 1795461105 +0530	update by push
+6b3aff2b7c6d6331f0f0954a5a19ce8f6ed33206 56df152d0bfc7294d7c4ae4a77f0f67d80d6404d kalp4 <kalppatel132008@gmail.com> 1795462060 +0530	update by push
+56df152d0bfc7294d7c4ae4a77f0f67d80d6404d 3af9292b7d03f23cd0269345aceb29a1f978777e kalp4 <kalppatel132008@gmail.com> 1795462546 +0530	update by push
+3af9292b7d03f23cd0269345aceb29a1f978777e 454e4cf5267604975be314b8ad88d243a2a8ba82 kalp4 <kalppatel132008@gmail.com> 1795488926 +0530	update by push
+454e4cf5267604975be314b8ad88d243a2a8ba82 f8efd6aaf298f9cee02c3b503cbf7c0871765663 kalp4 <kalppatel132008@gmail.com> 1795491773 +0530	update by push
+f8efd6aaf298f9cee02c3b503cbf7c0871765663 7d47fb7b383333fac6ed4820cd69d096e395ffe7 kalp4 <kalppatel132008@gmail.com> 1795493177 +0530	update by push
+7d47fb7b383333fac6ed4820cd69d096e395ffe7 9b398366ee94e5fac6ba3c98156bf75974467270 kalp4 <kalppatel132008@gmail.com> 1795494072 +0530	update by push
+9b398366ee94e5fac6ba3c98156bf75974467270 6490536278f9272d8c76ff33872317b6e2b2ae50 kalp4 <kalppatel132008@gmail.com> 1795833926 +0530	fetch: fast-forward
+6490536278f9272d8c76ff33872317b6e2b2ae50 aedf3bc0d7fa90ad6aecce1ce0f6b7f01dd5dc29 kalp4 <kalppatel132008@gmail.com> 1795876203 +0530	update by push
+aedf3bc0d7fa90ad6aecce1ce0f6b7f01dd5dc29 b5dee2291fb3c5fc4c69fa5c9ba32e7119accbce kalp4 <kalppatel132008@gmail.com> 1795879584 +0530	update by push
+b5dee2291fb3c5fc4c69fa5c9ba32e7119accbce 8cf2624702fa8abf0ba7a1785f74bef39669cceb kalp4 <kalppatel132008@gmail.com> 1795894167 +0530	update by push
+8cf2624702fa8abf0ba7a1785f74bef39669cceb 5cf9b74e206155f906aca0bd5a0b08c1923b7ceb kalp4 <kalppatel132008@gmail.com> 1795921324 +0530	update by push
+5cf9b74e206155f906aca0bd5a0b08c1923b7ceb 07df71ba0ab5508b9832765313f5c0a0633929ba kalp4 <kalppatel132008@gmail.com> 1795924065 +0530	update by push
+07df71ba0ab5508b9832765313f5c0a0633929ba c7bcb23f5b00226f25f534e3fa67a752c70fa38c kalp4 <kalppatel132008@gmail.com> 1796061643 +0530	update by push
+c7bcb23f5b00226f25f534e3fa67a752c70fa38c 8a0159fbbb859fe86ef8176ada5a42ab8b9b6f1b kalp4 <kalppatel132008@gmail.com> 1796097180 +0530	update by push
+8a0159fbbb859fe86ef8176ada5a42ab8b9b6f1b 52cc7c842ef710a2dc8efb1fdf8614870a809bc5 kalp4 <kalppatel132008@gmail.com> 1796097757 +0530	update by push
+52cc7c842ef710a2dc8efb1fdf8614870a809bc5 9382ba51ca0705a83eea91f6926b568acba01132 kalp4 <kalppatel132008@gmail.com> 1796099222 +0530	update by push
+9382ba51ca0705a83eea91f6926b568acba01132 b9dae3e8730445c564d1028ce94a657b169ca843 kalp4 <kalppatel132008@gmail.com> 1796100013 +0530	update by push
+b9dae3e8730445c564d1028ce94a657b169ca843 bdd1243cc136b1a792bca2869b25fbee8020f26d kalp4 <kalppatel132008@gmail.com> 1796105766 +0530	update by push
+bdd1243cc136b1a792bca2869b25fbee8020f26d 77142f2e918c3d50cbae0931955b94a284f38807 kalp4 <kalppatel132008@gmail.com> 1796108069 +0530	update by push
+77142f2e918c3d50cbae0931955b94a284f38807 970227bedf8e5e4ec1f30ee9fe4444f079ff1867 kalp4 <kalppatel132008@gmail.com> 1796115652 +0530	update by push
+970227bedf8e5e4ec1f30ee9fe4444f079ff1867 9077559fbe581563b87cae8b2fa2d572c6982d38 kalp4 <kalppatel132008@gmail.com> 1796137831 +0530	update by push
+9077559fbe581563b87cae8b2fa2d572c6982d38 c405f2849683c5ab7c63df16f7d326c378d32311 kalp4 <kalppatel132008@gmail.com> 1796140408 +0530	update by push
+c405f2849683c5ab7c63df16f7d326c378d32311 c8d68831cbeecec4d679f2f8116a226f50352601 kalp4 <kalppatel132008@gmail.com> 1796144170 +0530	update by push
+c8d68831cbeecec4d679f2f8116a226f50352601 64c190ecf1b34b9d0240af55079a3a0468218668 kalp4 <kalppatel132008@gmail.com> 1796146211 +0530	update by push
+64c190ecf1b34b9d0240af55079a3a0468218668 196e12949a999a49466289c61a9ba0d3e4b3d0ae kalp4 <kalppatel132008@gmail.com> 1796186501 +0530	update by push
+196e12949a999a49466289c61a9ba0d3e4b3d0ae f2da840910f47d521a99c0b7948388de4a38be3a kalp4 <kalppatel132008@gmail.com> 1796188927 +0530	update by push
+f2da840910f47d521a99c0b7948388de4a38be3a ccdf669457f8554de5eb7d34f90eb5198cdd5823 kalp4 <kalppatel132008@gmail.com> 1796190819 +0530	update by push
+ccdf669457f8554de5eb7d34f90eb5198cdd5823 f5268db4408280e08ed1b032e1e2cc4de01f86fe kalp4 <kalppatel132008@gmail.com> 1796192531 +0530	update by push
+f5268db4408280e08ed1b032e1e2cc4de01f86fe 69a266dec1ace32219c8295c0616c8618e4174c3 kalp4 <kalppatel132008@gmail.com> 1796193875 +0530	update by push
+69a266dec1ace32219c8295c0616c8618e4174c3 b79aa36f7eae78fd5beb54255c498ddd54edc39c kalp4 <kalppatel132008@gmail.com> 1796194482 +0530	update by push
+b79aa36f7eae78fd5beb54255c498ddd54edc39c ba19d71174647120c51cd043123f0c49c7b8e1c3 kalp4 <kalppatel132008@gmail.com> 1796196173 +0530	update by push
+ba19d71174647120c51cd043123f0c49c7b8e1c3 57e3b25c0e3379a1e8c3a19c23c6c32d53180c65 kalp4 <kalppatel132008@gmail.com> 1796205121 +0530	update by push
+57e3b25c0e3379a1e8c3a19c23c6c32d53180c65 d6c620c5cb01b7767e0b3a9cc9446b8946abdcba kalp4 <kalppatel132008@gmail.com> 1796207218 +0530	update by push
+d6c620c5cb01b7767e0b3a9cc9446b8946abdcba 4539b006edcd8b948f8da3e198aed799854a43f0 kalp4 <kalppatel132008@gmail.com> 1796208802 +0530	update by push
+4539b006edcd8b948f8da3e198aed799854a43f0 21418e53a10cbdfee5d872acb1a59da9ac5b6250 kalp4 <kalppatel132008@gmail.com> 1796211810 +0530	update by push
+21418e53a10cbdfee5d872acb1a59da9ac5b6250 546af708dc0f3758c362017f1f4f4944d5b08ed8 kalp4 <kalppatel132008@gmail.com> 1796213179 +0530	update by push
+546af708dc0f3758c362017f1f4f4944d5b08ed8 ff819b293d1940d3629cd484c8c688b364e0beb2 kalp4 <kalppatel132008@gmail.com> 1796218129 +0530	update by push
+ff819b293d1940d3629cd484c8c688b364e0beb2 e5767ef6337c5e82eb23af9fe556a99915ad9c9b kalp4 <kalppatel132008@gmail.com> 1796386124 +0530	update by push
+e5767ef6337c5e82eb23af9fe556a99915ad9c9b 96faf5e221b0defe800e9483c005cd59e43592c9 kalp4 <kalppatel132008@gmail.com> 1796478303 +0530	update by push
+96faf5e221b0defe800e9483c005cd59e43592c9 654a3e75a8e48576f8d35a8a65464c66d87de436 kalp4 <kalppatel132008@gmail.com> 1796663326 +0530	update by push
+654a3e75a8e48576f8d35a8a65464c66d87de436 a52e50c7c688e3a1f81d7777102c77fd7f038c69 kalp4 <kalppatel132008@gmail.com> 1796664654 +0530	update by push
+a52e50c7c688e3a1f81d7777102c77fd7f038c69 0d2cffe8241313703b6ebb4598aba0c864d3f12d kalp4 <kalppatel132008@gmail.com> 1796667929 +0530	update by push
+0d2cffe8241313703b6ebb4598aba0c864d3f12d d78a11a9f2f97f1c6e89237fef71e13864a458c3 kalp4 <kalppatel132008@gmail.com> 1796669445 +0530	update by push
+d78a11a9f2f97f1c6e89237fef71e13864a458c3 2566629c7192a8e63402a9aac1c4b44b7a544837 kalp4 <kalppatel132008@gmail.com> 1796752189 +0530	update by push
+2566629c7192a8e63402a9aac1c4b44b7a544837 acbc74537b09ccdd03c1403676b5df228c120c88 kalp4 <kalppatel132008@gmail.com> 1796752699 +0530	update by push
+acbc74537b09ccdd03c1403676b5df228c120c88 e9d2cafb8a512a49cc1984f91a731a90ce0f8931 kalp4 <kalppatel132008@gmail.com> 1796753517 +0530	update by push
+e9d2cafb8a512a49cc1984f91a731a90ce0f8931 969468c7037bdcba9372db9d9568e4d683cb5a5f kalp4 <kalppatel132008@gmail.com> 1796753855 +0530	update by push
+969468c7037bdcba9372db9d9568e4d683cb5a5f 9587232085118e864c15cf47733f18651678bb7d kalp4 <kalppatel132008@gmail.com> 1796754298 +0530	update by push
+9587232085118e864c15cf47733f18651678bb7d 471a14586740435fb350f66b1024d5818951ff43 kalp4 <kalppatel132008@gmail.com> 1796755105 +0530	update by push
+471a14586740435fb350f66b1024d5818951ff43 02d17a49281263d079f38b29d94b13ae3277f0a7 kalp4 <kalppatel132008@gmail.com> 1796798619 +0530	update by push
+02d17a49281263d079f38b29d94b13ae3277f0a7 cdbf9ebba547dc9dc3c12e5dc048c8c21fce60e5 kalp4 <kalppatel132008@gmail.com> 1796812882 +0530	update by push
+cdbf9ebba547dc9dc3c12e5dc048c8c21fce60e5 161c324a103fc86154fa369beb6e90837c623510 kalp4 <kalppatel132008@gmail.com> 1796813968 +0530	update by push
+161c324a103fc86154fa369beb6e90837c623510 143c308bb702a4f93dca0bc7f4344d890d5a6e01 kalp4 <kalppatel132008@gmail.com> 1796814704 +0530	update by push
+143c308bb702a4f93dca0bc7f4344d890d5a6e01 2fe640ac49a379fe4653d9d5537c06fa097c01ee kalp4 <kalppatel132008@gmail.com> 1796817346 +0530	update by push
+2fe640ac49a379fe4653d9d5537c06fa097c01ee 7a9085a3863bfa1291c0dc273dc785ff1184780c kalp4 <kalppatel132008@gmail.com> 1796819111 +0530	update by push
+7a9085a3863bfa1291c0dc273dc785ff1184780c 218d9c65dc325330ce3ad3c92e7f6a7ca983daf8 kalp4 <kalppatel132008@gmail.com> 1797005456 +0530	update by push
+218d9c65dc325330ce3ad3c92e7f6a7ca983daf8 569cba192ccf54ba9aec7d93be63f153383014ae kalp4 <kalppatel132008@gmail.com> 1797008377 +0530	update by push
+569cba192ccf54ba9aec7d93be63f153383014ae 98b93069514ede13bd194129452eecb4dab37097 kalp4 <kalppatel132008@gmail.com> 1797009758 +0530	update by push
+98b93069514ede13bd194129452eecb4dab37097 08d1d14e813fc4e76c1fa04de253c8aecc13e688 kalp4 <kalppatel132008@gmail.com> 1797010022 +0530	update by push
+08d1d14e813fc4e76c1fa04de253c8aecc13e688 ff26c295eb9d5625a93faa57690110a138881055 kalp4 <kalppatel132008@gmail.com> 1797010885 +0530	update by push
+ff26c295eb9d5625a93faa57690110a138881055 ed13e166fcfae20c2f91146d08ecdefe59748339 kalp4 <kalppatel132008@gmail.com> 1797011276 +0530	update by push
+</file>
+
+<file path=".tmp.driveupload/266162">
+ed13e166fcfae20c2f91146d08ecdefe59748339
+</file>
 
 <file path="src/main.jsx">
 import React from 'react';
@@ -9429,128 +9547,6 @@ export default defineConfig({
 </html>
 </file>
 
-<file path="src/components/AuthScreen.jsx">
-import React from 'react';
-import { X } from 'lucide-react';
-import { BrandLogo } from './Controls';
-
-export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, onRemoveSavedAccount }) {
-  return (
-    <div
-      className={`h-full w-full ${theme.bg} custom-scroll select-none relative md:flex md:flex-col md:items-center md:px-6 md:pb-6 md:pt-[max(calc(env(safe-area-inset-top,0px)+12px),40px)]`}
-    >
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none fixed inset-x-0 top-32 md:inset-0 md:m-auto md:max-w-lg md:h-96 h-64 z-0 ${theme.surfaceHalo}`}
-      />
-      <div
-        className={`min-h-full w-full ${theme.bg} ${theme.appFrame} flex flex-col justify-between gap-3 px-7 max-w-md mx-auto relative z-10 pt-[max(calc(env(safe-area-inset-top,0px)+12px),20px)] pb-[max(calc(env(safe-area-inset-bottom,0px)+10px),20px)] md:min-h-0 md:h-auto md:my-auto md:rounded-[36px] md:p-8 md:gap-6 md:border-2 ${theme.authFrame}`}
-      >
-        {loginError && (
-          <p role="alert" className={`relative z-10 p-3 rounded-2xl text-sm ${theme.warningBanner}`}>
-            {loginError}
-          </p>
-        )}
-
-      <div className="relative z-10 flex flex-col items-center text-center space-y-3">
-        <div
-          className={`p-3.5 rounded-[34px] border-2 mb-1 ${theme.outline} ${theme.authLogoBox}`}
-        >
-          <BrandLogo className="w-24 h-24" />
-        </div>
-        <span
-          className={`px-3 py-1 rounded-full text-[11px] font-display font-bold uppercase tracking-wider border-2 ${theme.accentBadge} ${theme.outline} ${theme.authBadgeShadow}`}
-        >
-          Personal Finance Tracker
-        </span>
-        <h1 className={`text-4xl font-display font-bold tracking-tight ${theme.textPrimary}`}>Tolv</h1>
-        <p className={`text-sm max-w-[260px] font-medium leading-relaxed ${theme.textSecondary}`}>
-          Multi-wallet expense tracking with instant Apple Shortcuts logging.
-        </p>
-      </div>
-
-      <div className="relative z-10 space-y-3">
-        {savedAccounts.length > 0 && (
-          <div className="space-y-2 pb-1">
-            <p className={`text-[11px] font-display font-bold uppercase tracking-wider px-1 ${theme.textMuted}`}>
-              Saved Accounts
-            </p>
-            <div className="space-y-2">
-              {savedAccounts.map((profile) => (
-                <div
-                  key={profile.email}
-                  className={`w-full p-3 rounded-2xl flex items-center justify-between gap-2 ${theme.cardElevated}`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onGoogleLogin(profile.email)}
-                    className="flex flex-1 items-center gap-3 min-w-0 text-left cursor-pointer tactile-press"
-                  >
-                    {profile.avatar ? (
-                      <img
-                        src={profile.avatar}
-                        alt={profile.name}
-                        className={`w-10 h-10 rounded-full object-cover shrink-0 border-2 ${theme.badgeBorder}`}
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <div
-                        className={`w-10 h-10 rounded-full border-2 font-display font-bold text-sm flex items-center justify-center shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
-                      >
-                        {String(profile.name || profile.email || 'U').charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0 text-left">
-                      <p className={`text-xs font-bold truncate ${theme.textPrimary}`}>{profile.name}</p>
-                      <p className={`text-[11px] truncate ${theme.textSecondary}`}>{profile.email}</p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${profile.email} from saved accounts`}
-                    onClick={(e) => onRemoveSavedAccount(profile.email, e)}
-                    className={`w-8 h-8 flex items-center justify-center rounded-full shrink-0 transition-colors ${theme.textMuted} ${theme.expenseHoverText}`}
-                    title="Remove saved account"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => onGoogleLogin('')}
-          className={`w-full py-4 px-4 sm:px-5 font-display font-bold text-sm sm:text-base rounded-full flex items-center justify-center gap-2.5 sm:gap-3 tactile-press ${theme.primaryBtnExpense}`}
-        >
-          <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-          </svg>
-          {savedAccounts.length > 0 ? 'Use another Google Account' : 'Continue with Google'}
-        </button>
-
-        <p className={`text-[11px] text-center leading-relaxed ${theme.textMuted}`}>
-          Google Sign-In is used solely to synchronize your ledger across devices. Read our{' '}
-          <a href="/privacy.html" className={`underline font-bold ${theme.textSecondary}`}>
-            Privacy Policy
-          </a>
-          {' · '}
-          <a href="mailto:kalppatel132008@gmail.com" className={`underline font-bold ${theme.textSecondary}`}>
-            Support
-          </a>
-        </p>
-      </div>
-      </div>
-    </div>
-  );
-}
-</file>
-
 <file path="src/ledger.js">
 import { getTransferReceiveAmount, roundMoney } from './analytics.js';
 
@@ -10085,6 +10081,191 @@ export async function sendOutboxOp(db, op, checkpoint = () => {}, options = {}) 
 }
 </file>
 
+<file path="src/components/AuthScreen.jsx">
+import React from 'react';
+import { ArrowRight, X } from 'lucide-react';
+import { BrandLogo } from './Controls';
+
+export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, onRemoveSavedAccount }) {
+  const isDark = theme?.isDark !== false;
+
+  return (
+    <div
+      className={`h-full w-full ${theme.bg} custom-scroll select-none relative flex flex-col justify-between overflow-x-hidden px-6 pt-[max(calc(env(safe-area-inset-top,0px)+20px),28px)] pb-[max(calc(env(safe-area-inset-bottom,0px)+18px),24px)]`}
+    >
+      {/* Subtle ambient glow behind the mark */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 overflow-hidden z-0 flex items-center justify-center"
+      >
+        <div
+          className="w-[340px] h-[340px] rounded-full blur-[110px] -translate-y-24"
+          style={{
+            background: 'var(--v-accent, #C4F042)',
+            opacity: isDark ? 0.08 : 0.09
+          }}
+        />
+      </div>
+
+      {/* Top spacer to keep content optically centered */}
+      <div className="shrink-0 h-4" aria-hidden="true" />
+
+      {/* Centered Nordic hero + sign-in stack */}
+      <main className="relative z-10 w-full max-w-[356px] mx-auto my-auto py-6 flex flex-col items-center">
+        <div className="flex flex-col items-center text-center">
+          <div className="mb-6">
+            <BrandLogo className="w-[74px] h-[74px]" />
+          </div>
+
+          <h1
+            className={`text-[34px] font-display font-bold uppercase tracking-[0.14em] pl-[0.14em] leading-none ${theme.textPrimary}`}
+          >
+            TOLV
+          </h1>
+          <p className={`mt-3 text-[11px] font-semibold uppercase tracking-[0.18em] ${theme.textSecondary}`}>
+            PERSONAL MONEY, QUIETLY IN SYNC
+          </p>
+        </div>
+
+        {loginError && (
+          <p
+            role="alert"
+            className={`w-full mt-8 px-4 py-3 rounded-2xl text-[11px] font-semibold uppercase tracking-[0.06em] text-center leading-relaxed ${theme.warningBanner}`}
+          >
+            {loginError}
+          </p>
+        )}
+
+        <div className="w-full mt-16 space-y-3">
+          {savedAccounts.length > 0 && (
+            <div className="space-y-2">
+              <p
+                className={`text-[10px] font-semibold uppercase tracking-[0.16em] px-1 ${theme.textMuted}`}
+              >
+                CONTINUE AS
+              </p>
+              <div className="space-y-2">
+                {savedAccounts.map((profile) => (
+                  <div
+                    key={profile.email}
+                    className="group w-full p-2.5 pr-2 rounded-2xl flex items-center justify-between gap-2 border transition-colors"
+                    style={{
+                      backgroundColor: 'var(--v-surface)',
+                      borderColor: 'var(--v-border-subtle)'
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onGoogleLogin(profile.email)}
+                      className="flex flex-1 items-center gap-3 min-w-0 text-left cursor-pointer active:scale-[0.99] transition-transform"
+                    >
+                      {profile.avatar ? (
+                        <img
+                          src={profile.avatar}
+                          alt={profile.name}
+                          className="w-9 h-9 rounded-full object-cover shrink-0 border"
+                          style={{ borderColor: 'var(--v-border-subtle)' }}
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div
+                          className={`w-9 h-9 rounded-full font-display font-bold text-xs flex items-center justify-center shrink-0 border ${theme.textPrimary}`}
+                          style={{
+                            backgroundColor: 'var(--v-surface-elevated)',
+                            borderColor: 'var(--v-border-subtle)'
+                          }}
+                        >
+                          {String(profile.name || profile.email || 'U').charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 text-left">
+                        <p className={`text-[12px] font-semibold uppercase tracking-[0.04em] truncate ${theme.textPrimary}`}>
+                          {profile.name}
+                        </p>
+                        <p className={`text-[11px] truncate ${theme.textMuted}`}>{profile.email}</p>
+                      </div>
+                      <ArrowRight
+                        className={`w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-80 group-hover:translate-x-0.5 transition-all ${theme.textSecondary}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${profile.email} from saved accounts`}
+                      onClick={(e) => onRemoveSavedAccount(profile.email, e)}
+                      className={`w-7 h-7 flex items-center justify-center rounded-xl shrink-0 opacity-60 hover:opacity-100 transition-opacity ${theme.textMuted} ${theme.expenseHoverText}`}
+                      title="Remove saved account"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3 pt-3 pb-1">
+                <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-border-subtle)' }} />
+                <span className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${theme.textMuted}`}>OR</span>
+                <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-border-subtle)' }} />
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onGoogleLogin('')}
+            className={`w-full h-[52px] px-5 rounded-2xl font-display font-bold text-[12px] uppercase tracking-[0.12em] flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-[0.985] ${
+              isDark
+                ? 'bg-[#F8FAFC] text-[#0B0F19] hover:bg-white shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]'
+                : 'bg-[#111827] text-[#F8FAFC] hover:bg-[#1F2937] shadow-[0_10px_24px_-10px_rgba(17,24,39,0.4)]'
+            }`}
+          >
+            <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+              />
+            </svg>
+            <span>{savedAccounts.length > 0 ? 'USE ANOTHER GOOGLE ACCOUNT' : 'CONTINUE WITH GOOGLE'}</span>
+          </button>
+        </div>
+      </main>
+
+      {/* Quiet bottom footer */}
+      <footer className="relative z-10 w-full max-w-[356px] mx-auto pt-4 text-center">
+        <p className={`text-[10px] font-semibold uppercase tracking-[0.12em] ${theme.textMuted}`}>
+          PRIVATE BY DEFAULT ·{' '}
+          <a
+            href="/privacy.html"
+            className={`hover:underline transition-colors ${theme.textSecondary}`}
+          >
+            PRIVACY
+          </a>
+          {' · '}
+          <a
+            href="mailto:kalppatel132008@gmail.com"
+            className={`hover:underline transition-colors ${theme.textSecondary}`}
+          >
+            SUPPORT
+          </a>
+        </p>
+      </footer>
+    </div>
+  );
+}
+</file>
+
 <file path="tests/themes.test.js">
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10512,32 +10693,6 @@ test('cloud theme payload builder and merge logic reconcile cross-device prefere
   );
   assert.equal(mergedDangling.family, 'default');
 });
-</file>
-
-<file path="public/manifest.json">
-{
-  "name": "Tolv",
-  "short_name": "Tolv",
-  "start_url": "/?quickAdd=true",
-  "display": "standalone",
-  "background_color": "#090A0E",
-  "theme_color": "#090A0E",
-  "orientation": "any",
-  "icons": [
-    {
-      "src": "/logo.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    }
-  ]
-}
 </file>
 
 <file path="api/shortcut.js">
@@ -11415,6 +11570,32 @@ export default async function handler(req, res) {
 
   setSecurityHeaders(res, 'application/json; charset=utf-8');
   return res.status(405).json({ error: 'Method Not Allowed' });
+}
+</file>
+
+<file path="public/manifest.json">
+{
+  "name": "Tolv",
+  "short_name": "Tolv",
+  "start_url": "/?quickAdd=true",
+  "display": "standalone",
+  "background_color": "#090A0E",
+  "theme_color": "#090A0E",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }
 </file>
 
@@ -16795,7 +16976,7 @@ export {
 } from './iconCatalog.js';
 
 export const SHARED_ICLOUD_SHORTCUT_URL =
-  'https://www.icloud.com/shortcuts/22334bd03aa64ead93cb3646becf25e4';
+  'https://www.icloud.com/shortcuts/d6b44f6847754d37a5b9599c086b5044';
 
 export const ACCOUNT_TYPES = ['UPI / Wallet', 'Cash', 'Bank', 'Card', 'Savings'];
 
