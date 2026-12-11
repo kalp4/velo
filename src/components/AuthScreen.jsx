@@ -1,119 +1,191 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import { BrandLogo } from './Controls';
 
 export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, onRemoveSavedAccount }) {
+  const isDark = theme?.isDark !== false;
+
   return (
     <div
-      className={`h-full w-full ${theme.bg} custom-scroll select-none relative md:flex md:flex-col md:items-center md:px-6 md:pb-6 md:pt-[max(calc(env(safe-area-inset-top,0px)+12px),40px)]`}
+      className={`h-full w-full ${theme.bg} custom-scroll select-none relative flex flex-col justify-between overflow-x-hidden px-6 pt-[max(calc(env(safe-area-inset-top,0px)+20px),28px)] pb-[max(calc(env(safe-area-inset-bottom,0px)+18px),24px)]`}
     >
+      {/* Subtle ambient glow behind the mark */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-x-0 top-32 md:inset-0 md:m-auto md:max-w-lg md:h-96 h-64 z-0 ${theme.surfaceHalo}`}
-      />
-      <div
-        className={`min-h-full w-full ${theme.bg} ${theme.appFrame} flex flex-col justify-between gap-3 px-7 max-w-md mx-auto relative z-10 pt-[max(calc(env(safe-area-inset-top,0px)+12px),20px)] pb-[max(calc(env(safe-area-inset-bottom,0px)+10px),20px)] md:min-h-0 md:h-auto md:my-auto md:rounded-[36px] md:p-8 md:gap-6 md:border-2 ${theme.authFrame}`}
+        className="pointer-events-none fixed inset-0 overflow-hidden z-0 flex items-center justify-center"
       >
+        <div
+          className="w-[340px] h-[340px] rounded-full blur-[110px] -translate-y-24"
+          style={{
+            background: 'var(--v-accent, #C4F042)',
+            opacity: isDark ? 0.08 : 0.09
+          }}
+        />
+      </div>
+
+      {/* Top spacer to keep content optically centered */}
+      <div className="shrink-0 h-4" aria-hidden="true" />
+
+      {/* Centered Nordic hero + sign-in stack */}
+      <main className="relative z-10 w-full max-w-[356px] mx-auto my-auto py-6 flex flex-col items-center">
+        <div className="flex flex-col items-center text-center">
+          <div
+            className="w-[84px] h-[84px] rounded-[24px] flex items-center justify-center mb-6 border transition-transform duration-300"
+            style={{
+              backgroundColor: 'var(--v-surface)',
+              borderColor: 'var(--v-border-subtle)',
+              boxShadow: isDark
+                ? '0 18px 40px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06)'
+                : '0 14px 32px -14px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.8)'
+            }}
+          >
+            <BrandLogo className="w-[54px] h-[54px]" />
+          </div>
+
+          <h1
+            className={`text-[36px] font-display font-bold tracking-[-0.035em] leading-none ${theme.textPrimary}`}
+          >
+            Tolv
+          </h1>
+          <p className={`mt-2.5 text-[15px] font-medium tracking-[-0.01em] ${theme.textSecondary}`}>
+            Personal money, quietly in sync.
+          </p>
+        </div>
+
         {loginError && (
-          <p role="alert" className={`relative z-10 p-3 rounded-2xl text-sm ${theme.warningBanner}`}>
+          <p
+            role="alert"
+            className={`w-full mt-7 px-4 py-3 rounded-2xl text-xs font-medium text-center leading-relaxed ${theme.warningBanner}`}
+          >
             {loginError}
           </p>
         )}
 
-      <div className="relative z-10 flex flex-col items-center text-center space-y-3">
-        <div
-          className={`p-3.5 rounded-[34px] border-2 mb-1 ${theme.outline} ${theme.authLogoBox}`}
-        >
-          <BrandLogo className="w-24 h-24" />
-        </div>
-        <span
-          className={`px-3 py-1 rounded-full text-[11px] font-display font-bold uppercase tracking-wider border-2 ${theme.accentBadge} ${theme.outline} ${theme.authBadgeShadow}`}
-        >
-          Personal Finance Tracker
-        </span>
-        <h1 className={`text-4xl font-display font-bold tracking-tight ${theme.textPrimary}`}>Tolv</h1>
-        <p className={`text-sm max-w-[260px] font-medium leading-relaxed ${theme.textSecondary}`}>
-          Multi-wallet expense tracking with instant Apple Shortcuts logging.
-        </p>
-      </div>
-
-      <div className="relative z-10 space-y-3">
-        {savedAccounts.length > 0 && (
-          <div className="space-y-2 pb-1">
-            <p className={`text-[11px] font-display font-bold uppercase tracking-wider px-1 ${theme.textMuted}`}>
-              Saved Accounts
-            </p>
+        <div className="w-full mt-10 space-y-3">
+          {savedAccounts.length > 0 && (
             <div className="space-y-2">
-              {savedAccounts.map((profile) => (
-                <div
-                  key={profile.email}
-                  className={`w-full p-3 rounded-2xl flex items-center justify-between gap-2 ${theme.cardElevated}`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onGoogleLogin(profile.email)}
-                    className="flex flex-1 items-center gap-3 min-w-0 text-left cursor-pointer tactile-press"
+              <p
+                className={`text-[11px] font-medium uppercase tracking-[0.12em] px-1 ${theme.textMuted}`}
+              >
+                Continue as
+              </p>
+              <div className="space-y-2">
+                {savedAccounts.map((profile) => (
+                  <div
+                    key={profile.email}
+                    className="group w-full p-2.5 pr-2 rounded-2xl flex items-center justify-between gap-2 border transition-colors"
+                    style={{
+                      backgroundColor: 'var(--v-surface)',
+                      borderColor: 'var(--v-border-subtle)'
+                    }}
                   >
-                    {profile.avatar ? (
-                      <img
-                        src={profile.avatar}
-                        alt={profile.name}
-                        className={`w-10 h-10 rounded-full object-cover shrink-0 border-2 ${theme.badgeBorder}`}
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <div
-                        className={`w-10 h-10 rounded-full border-2 font-display font-bold text-sm flex items-center justify-center shrink-0 ${theme.accentBadge} ${theme.badgeBorder}`}
-                      >
-                        {String(profile.name || profile.email || 'U').charAt(0).toUpperCase()}
+                    <button
+                      type="button"
+                      onClick={() => onGoogleLogin(profile.email)}
+                      className="flex flex-1 items-center gap-3 min-w-0 text-left cursor-pointer active:scale-[0.99] transition-transform"
+                    >
+                      {profile.avatar ? (
+                        <img
+                          src={profile.avatar}
+                          alt={profile.name}
+                          className="w-9 h-9 rounded-full object-cover shrink-0 border"
+                          style={{ borderColor: 'var(--v-border-subtle)' }}
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div
+                          className={`w-9 h-9 rounded-full font-display font-bold text-xs flex items-center justify-center shrink-0 border ${theme.textPrimary}`}
+                          style={{
+                            backgroundColor: 'var(--v-surface-elevated)',
+                            borderColor: 'var(--v-border-subtle)'
+                          }}
+                        >
+                          {String(profile.name || profile.email || 'U').charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 text-left">
+                        <p className={`text-[13px] font-semibold truncate ${theme.textPrimary}`}>
+                          {profile.name}
+                        </p>
+                        <p className={`text-[11px] truncate ${theme.textMuted}`}>{profile.email}</p>
                       </div>
-                    )}
-                    <div className="min-w-0 text-left">
-                      <p className={`text-xs font-bold truncate ${theme.textPrimary}`}>{profile.name}</p>
-                      <p className={`text-[11px] truncate ${theme.textSecondary}`}>{profile.email}</p>
-                    </div>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${profile.email} from saved accounts`}
-                    onClick={(e) => onRemoveSavedAccount(profile.email, e)}
-                    className={`w-8 h-8 flex items-center justify-center rounded-full shrink-0 transition-colors ${theme.textMuted} ${theme.expenseHoverText}`}
-                    title="Remove saved account"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
+                      <ArrowRight
+                        className={`w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-80 group-hover:translate-x-0.5 transition-all ${theme.textSecondary}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${profile.email} from saved accounts`}
+                      onClick={(e) => onRemoveSavedAccount(profile.email, e)}
+                      className={`w-7 h-7 flex items-center justify-center rounded-xl shrink-0 opacity-60 hover:opacity-100 transition-opacity ${theme.textMuted} ${theme.expenseHoverText}`}
+                      title="Remove saved account"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3 pt-2 pb-1">
+                <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-border-subtle)' }} />
+                <span className={`text-[11px] font-medium ${theme.textMuted}`}>or</span>
+                <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-border-subtle)' }} />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <button
-          type="button"
-          onClick={() => onGoogleLogin('')}
-          className={`w-full py-4 px-4 sm:px-5 font-display font-bold text-sm sm:text-base rounded-full flex items-center justify-center gap-2.5 sm:gap-3 tactile-press ${theme.primaryBtnExpense}`}
-        >
-          <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-          </svg>
-          {savedAccounts.length > 0 ? 'Use another Google Account' : 'Continue with Google'}
-        </button>
+          <button
+            type="button"
+            onClick={() => onGoogleLogin('')}
+            className={`w-full h-[52px] px-5 rounded-2xl font-display font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-[0.985] ${
+              isDark
+                ? 'bg-[#F8FAFC] text-[#0B0F19] hover:bg-white shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]'
+                : 'bg-[#111827] text-[#F8FAFC] hover:bg-[#1F2937] shadow-[0_10px_24px_-10px_rgba(17,24,39,0.4)]'
+            }`}
+          >
+            <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#4285F4"
+                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+              />
+              <path
+                fill="#34A853"
+                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+              />
+              <path
+                fill="#EA4335"
+                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+              />
+            </svg>
+            <span>{savedAccounts.length > 0 ? 'Use another Google account' : 'Continue with Google'}</span>
+          </button>
+        </div>
+      </main>
 
-        <p className={`text-[11px] text-center leading-relaxed ${theme.textMuted}`}>
-          Google Sign-In is used solely to synchronize your ledger across devices. Read our{' '}
-          <a href="/privacy.html" className={`underline font-bold ${theme.textSecondary}`}>
-            Privacy Policy
+      {/* Quiet bottom footer */}
+      <footer className="relative z-10 w-full max-w-[356px] mx-auto pt-4 text-center">
+        <p className={`text-[11px] font-medium tracking-[0.01em] ${theme.textMuted}`}>
+          Private by default ·{' '}
+          <a
+            href="/privacy.html"
+            className={`hover:underline transition-colors ${theme.textSecondary}`}
+          >
+            Privacy
           </a>
           {' · '}
-          <a href="mailto:kalppatel132008@gmail.com" className={`underline font-bold ${theme.textSecondary}`}>
+          <a
+            href="mailto:kalppatel132008@gmail.com"
+            className={`hover:underline transition-colors ${theme.textSecondary}`}
+          >
             Support
           </a>
         </p>
-      </div>
-      </div>
+      </footer>
     </div>
   );
 }
