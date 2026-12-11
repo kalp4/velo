@@ -29,45 +29,36 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
       {/* Centered Nordic hero + sign-in stack */}
       <main className="relative z-10 w-full max-w-[356px] mx-auto my-auto py-6 flex flex-col items-center">
         <div className="flex flex-col items-center text-center">
-          <div
-            className="w-[84px] h-[84px] rounded-[24px] flex items-center justify-center mb-6 border transition-transform duration-300"
-            style={{
-              backgroundColor: 'var(--v-surface)',
-              borderColor: 'var(--v-border-subtle)',
-              boxShadow: isDark
-                ? '0 18px 40px -14px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06)'
-                : '0 14px 32px -14px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.8)'
-            }}
-          >
-            <BrandLogo className="w-[54px] h-[54px]" />
+          <div className="mb-6">
+            <BrandLogo className="w-[74px] h-[74px]" />
           </div>
 
           <h1
-            className={`text-[36px] font-display font-bold tracking-[-0.035em] leading-none ${theme.textPrimary}`}
+            className={`text-[34px] font-display font-bold uppercase tracking-[0.14em] pl-[0.14em] leading-none ${theme.textPrimary}`}
           >
-            Tolv
+            TOLV
           </h1>
-          <p className={`mt-2.5 text-[15px] font-medium tracking-[-0.01em] ${theme.textSecondary}`}>
-            Personal money, quietly in sync.
+          <p className={`mt-3 text-[11px] font-semibold uppercase tracking-[0.18em] ${theme.textSecondary}`}>
+            PERSONAL MONEY, QUIETLY IN SYNC
           </p>
         </div>
 
         {loginError && (
           <p
             role="alert"
-            className={`w-full mt-7 px-4 py-3 rounded-2xl text-xs font-medium text-center leading-relaxed ${theme.warningBanner}`}
+            className={`w-full mt-8 px-4 py-3 rounded-2xl text-[11px] font-semibold uppercase tracking-[0.06em] text-center leading-relaxed ${theme.warningBanner}`}
           >
             {loginError}
           </p>
         )}
 
-        <div className="w-full mt-10 space-y-3">
+        <div className="w-full mt-16 space-y-3">
           {savedAccounts.length > 0 && (
             <div className="space-y-2">
               <p
-                className={`text-[11px] font-medium uppercase tracking-[0.12em] px-1 ${theme.textMuted}`}
+                className={`text-[10px] font-semibold uppercase tracking-[0.16em] px-1 ${theme.textMuted}`}
               >
-                Continue as
+                CONTINUE AS
               </p>
               <div className="space-y-2">
                 {savedAccounts.map((profile) => (
@@ -104,7 +95,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
                         </div>
                       )}
                       <div className="min-w-0 flex-1 text-left">
-                        <p className={`text-[13px] font-semibold truncate ${theme.textPrimary}`}>
+                        <p className={`text-[12px] font-semibold uppercase tracking-[0.04em] truncate ${theme.textPrimary}`}>
                           {profile.name}
                         </p>
                         <p className={`text-[11px] truncate ${theme.textMuted}`}>{profile.email}</p>
@@ -127,9 +118,9 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
                 ))}
               </div>
 
-              <div className="flex items-center gap-3 pt-2 pb-1">
+              <div className="flex items-center gap-3 pt-3 pb-1">
                 <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-border-subtle)' }} />
-                <span className={`text-[11px] font-medium ${theme.textMuted}`}>or</span>
+                <span className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${theme.textMuted}`}>OR</span>
                 <div className="h-px flex-1" style={{ backgroundColor: 'var(--v-border-subtle)' }} />
               </div>
             </div>
@@ -138,7 +129,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
           <button
             type="button"
             onClick={() => onGoogleLogin('')}
-            className={`w-full h-[52px] px-5 rounded-2xl font-display font-semibold text-[15px] tracking-[-0.01em] flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-[0.985] ${
+            className={`w-full h-[52px] px-5 rounded-2xl font-display font-bold text-[12px] uppercase tracking-[0.12em] flex items-center justify-center gap-3 cursor-pointer transition-all active:scale-[0.985] ${
               isDark
                 ? 'bg-[#F8FAFC] text-[#0B0F19] hover:bg-white shadow-[0_10px_28px_-10px_rgba(0,0,0,0.65)]'
                 : 'bg-[#111827] text-[#F8FAFC] hover:bg-[#1F2937] shadow-[0_10px_24px_-10px_rgba(17,24,39,0.4)]'
@@ -162,27 +153,27 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
               />
             </svg>
-            <span>{savedAccounts.length > 0 ? 'Use another Google account' : 'Continue with Google'}</span>
+            <span>{savedAccounts.length > 0 ? 'USE ANOTHER GOOGLE ACCOUNT' : 'CONTINUE WITH GOOGLE'}</span>
           </button>
         </div>
       </main>
 
       {/* Quiet bottom footer */}
       <footer className="relative z-10 w-full max-w-[356px] mx-auto pt-4 text-center">
-        <p className={`text-[11px] font-medium tracking-[0.01em] ${theme.textMuted}`}>
-          Private by default ·{' '}
+        <p className={`text-[10px] font-semibold uppercase tracking-[0.12em] ${theme.textMuted}`}>
+          PRIVATE BY DEFAULT ·{' '}
           <a
             href="/privacy.html"
             className={`hover:underline transition-colors ${theme.textSecondary}`}
           >
-            Privacy
+            PRIVACY
           </a>
           {' · '}
           <a
             href="mailto:kalppatel132008@gmail.com"
             className={`hover:underline transition-colors ${theme.textSecondary}`}
           >
-            Support
+            SUPPORT
           </a>
         </p>
       </footer>
