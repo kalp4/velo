@@ -42,7 +42,7 @@ export default defineConfig({
             urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
             handler: 'CacheFirst',
             options: {
-              cacheName: 'velo-google-fonts',
+              cacheName: 'tolv-google-fonts',
               expiration: {
                 maxEntries: 16,
                 maxAgeSeconds: 60 * 60 * 24 * 365

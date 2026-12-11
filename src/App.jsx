@@ -252,7 +252,7 @@ class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('Velo Render Error:', error, errorInfo);
+    console.error('Tolv Render Error:', error, errorInfo);
   }
 
   render() {
@@ -467,7 +467,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       const payload = buildCloudThemePayload(snapshot);
       if (mountedRef.current) setThemeSyncStatus('syncing');
       try {
-        const tasks = [supabase.auth.updateUser({ data: { velo_theme_prefs: payload } })];
+        const tasks = [supabase.auth.updateUser({ data: { Tolv_theme_prefs: payload } })];
         if (userSettingsHasThemePrefsRef.current) {
           tasks.push(
             supabase
@@ -718,7 +718,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
       }
       const payload = buildCloudCurrencyPayload(snap);
       try {
-        const tasks = [supabase.auth.updateUser({ data: { velo_currency_prefs: payload } })];
+        const tasks = [supabase.auth.updateUser({ data: { Tolv_currency_prefs: payload } })];
         if (snap.homeCurrency) {
           tasks.push(
             supabase.from('user_settings').update({ currency: snap.homeCurrency }).eq('user_id', userId)
@@ -1514,7 +1514,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           Object.prototype.hasOwnProperty.call(tx, 'to_amount')
         );
 
-        const authRemoteCurrency = authUserRes?.data?.user?.user_metadata?.velo_currency_prefs;
+        const authRemoteCurrency = authUserRes?.data?.user?.user_metadata?.Tolv_currency_prefs;
         const dbWalletCurrMap = {};
         fetchedAccounts.forEach((w) => {
           if (w?.id && w?.currency) dbWalletCurrMap[w.id] = normalizeCurrencyCode(w.currency, 'INR');
@@ -1553,7 +1553,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           }
         }
 
-        const authRemotePrefs = authUserRes?.data?.user?.user_metadata?.velo_theme_prefs;
+        const authRemotePrefs = authUserRes?.data?.user?.user_metadata?.Tolv_theme_prefs;
         const dbRemotePrefs = userSettings?.theme_prefs;
         const authTs = Date.parse(authRemotePrefs?.updatedAt || '') || 0;
         const dbTs = Date.parse(dbRemotePrefs?.updatedAt || '') || 0;
@@ -3564,7 +3564,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
     analytics: { title: 'Insights', subtitle: analyticsData.windowLabel },
     settings: { title: 'Settings', subtitle: 'iOS Shortcut setup, categories & preferences' },
     themes: { title: 'Theme Studio', subtitle: 'Select curated palettes or design your own custom theme' }
-  }[activeTab] || { title: 'Velo', subtitle: '' };
+  }[activeTab] || { title: 'Tolv', subtitle: '' };
 
   return (
     <div
@@ -3583,7 +3583,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
             <BrandLogo className="w-10 h-10" />
             <div className="min-w-0">
               <span className={`block text-xl font-display font-bold tracking-tight leading-none ${theme.textPrimary}`}>
-                Velo
+                Tolv
               </span>
               <span className={`block text-[10.5px] font-semibold mt-0.5 ${theme.textMuted}`}>
                 Multi-Wallet Ledger

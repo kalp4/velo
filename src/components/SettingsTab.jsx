@@ -293,7 +293,7 @@ export function SettingsTab({
                   In Apple Shortcuts, paste your URL into the setup prompt and confirm <strong>Add Shortcut</strong>.
                 </li>
                 <li>
-                  Trigger <strong>Velo</strong> anywhere on iOS — assign it to the <strong>Action Button</strong>,{' '}
+                  Trigger <strong>Tolv</strong> anywhere on iOS — assign it to the <strong>Action Button</strong>,{' '}
                   <strong>Control Center</strong>, <strong>Lock Screen</strong>, <strong>Home Screen</strong>, or ask{' '}
                   <strong>Siri</strong>.
                 </li>

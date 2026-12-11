@@ -26,10 +26,10 @@ function triggerStatementPrint(model, showToast) {
   const filename = buildStatementFilename(model);
   const bodyMarkup = buildStatementBodyMarkup(model);
 
-  let host = document.getElementById('velo-print-root');
+  let host = document.getElementById('Tolv-print-root');
   if (!host) {
     host = document.createElement('div');
-    host.id = 'velo-print-root';
+    host.id = 'Tolv-print-root';
     document.body.appendChild(host);
   }
   host.innerHTML = `<style>${STATEMENT_PRINT_CSS}</style>${bodyMarkup}`;
@@ -45,7 +45,7 @@ function triggerStatementPrint(model, showToast) {
     if (fallbackTimer) clearTimeout(fallbackTimer);
     window.removeEventListener('afterprint', cleanup);
     document.title = prevTitle;
-    const node = document.getElementById('velo-print-root');
+    const node = document.getElementById('Tolv-print-root');
     if (node) node.innerHTML = '';
   };
 

@@ -622,7 +622,7 @@ export function ThemesTab({
 
   const handleExportJson = () => {
     const payload = JSON.stringify(
-      { name: draft.name.trim() || 'Velo Custom Theme', dark: draft.dark, light: draft.light },
+      { name: draft.name.trim() || 'Tolv Custom Theme', dark: draft.dark, light: draft.light },
       null,
       2
     );

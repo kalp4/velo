@@ -1,14 +1,14 @@
-# Velo
+# Tolv
 
 A multi-wallet personal expense tracker and Progressive Web App (PWA) with a serverless webhook API for Apple Shortcuts.
 
-**Production:** [velo-cash.vercel.app](https://velo-cash.vercel.app) · **Privacy Policy:** [velo-cash.vercel.app/privacy.html](https://velo-cash.vercel.app/privacy.html)
+**Production:** [tolv.vercel.app](https://tolv.vercel.app) · **Privacy Policy:** [tolv.vercel.app/privacy.html](https://tolv.vercel.app/privacy.html)
 
 ## Overview
 
 Logging small daily transactions often fails because opening an app, waiting for authentication, and navigating forms introduces too much friction.
 
-Velo solves this in two ways:
+Tolv solves this in two ways:
 1. **Headless Ingestion (`/api/shortcut`):** A stateless Vercel Serverless Function that lets Apple Shortcuts (triggered via Action Button, Control Center, Lock Screen, Home Screen, or Siri) fetch live account metadata and commit transactions directly to PostgreSQL.
 2. **Optimistic Offline-Ready PWA:** A React 19 web client that hydrates synchronously from `localStorage`, applies optimistic balance updates, queues offline entries, and reconciles with Supabase in the background.
 
@@ -33,7 +33,7 @@ Velo solves this in two ways:
 ## Repository Structure
 
 ```text
-velo/
+tolv/
 ├── api/
 │   ├── keepalive.js                        # Daily cron handler to prevent database pausing
 │   └── shortcut.js                         # Webhook endpoint for Apple Shortcuts
@@ -174,14 +174,14 @@ Configure a Supabase project with the following tables and RPC functions (and ap
 
 1. Clone the repository and install dependencies:
    ```bash
-   git clone https://github.com/kalp4/velo.git
-   cd velo
+   git clone [https://github.com/kalp4/tolv.git](https://github.com/kalp4/tolv.git)
+   cd tolv
    npm install
    ```
 
 2. Create a `.env` file in the root directory:
    ```env
-   VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+   VITE_SUPABASE_URL=[https://your-project-ref.supabase.co](https://your-project-ref.supabase.co)
    VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
    ```
    *Both variables must also be configured in your Vercel project settings so the serverless functions in `api/` can initialize Supabase. Optionally add `CRON_SECRET` in Vercel to lock down `/api/keepalive` to Vercel Cron requests.*
@@ -204,10 +204,10 @@ Configure a Supabase project with the following tables and RPC functions (and ap
 
 ## iOS Shortcut Configuration
 
-1. Sign in to Velo and open **Settings → Shortcut Setup**.
+1. Sign in to Tolv and open **Settings → Shortcut Setup**.
 2. Tap **Copy Personal URL & Install Shortcut** (or open the [shared iCloud Shortcut template](https://www.icloud.com/shortcuts/dbde4b0b294c4fbca2ba72264897c13a)).
 3. Paste your personal URL when prompted and tap **Add Shortcut**.
-4. Trigger **Velo** any way you prefer on iOS — assign it to the **Action Button**, **Control Center**, **Lock Screen**, **Home Screen**, or run it via **Siri**.
+4. Trigger **Tolv** any way you prefer on iOS — assign it to the **Action Button**, **Control Center**, **Lock Screen**, **Home Screen**, or run it via **Siri**.
 
 ## Author
 **Kalp Patel**

@@ -128,7 +128,7 @@ test('buildStatementHtml escapes untrusted user input and includes print paginat
   const html = buildStatementHtml(model);
   const filename = buildStatementFilename(model);
 
-  assert.ok(filename.startsWith('Velo-Statement-'));
+  assert.ok(filename.startsWith('Tolv-Statement-'));
   assert.equal(html.includes('<script>alert(1)</script>'), false);
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(html.includes('@media print'));

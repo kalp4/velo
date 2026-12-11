@@ -31,7 +31,7 @@ export function AuthScreen({ theme, savedAccounts, loginError, onGoogleLogin, on
         >
           Personal Finance Tracker
         </span>
-        <h1 className={`text-4xl font-display font-bold tracking-tight ${theme.textPrimary}`}>Velo</h1>
+        <h1 className={`text-4xl font-display font-bold tracking-tight ${theme.textPrimary}`}>Tolv</h1>
         <p className={`text-sm max-w-[260px] font-medium leading-relaxed ${theme.textSecondary}`}>
           Multi-wallet expense tracking with instant Apple Shortcuts logging.
         </p>
