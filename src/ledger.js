@@ -338,43 +338,97 @@ export async function sendOutboxOp(db, op, checkpoint = () => {}, options = {}) 
 
   if (op.action === 'update_tx') {
     const fields = { ...(op.fields || {}) };
-    const rpcRes = await tryAtomicRpc(db, 'ledger_update_transaction', {
-      p_id: op.txId,
-      p_fields: fields
-    });
-    if (rpcRes.supported) return rpcRes.data;
+    const hasStartedFallback = Boolean(
+      op.updatedOnServer || op.balancesBefore || (op.appliedWallets && op.appliedWallets.length > 0)
+    );
+    if (!hasStartedFallback) {
+      const rpcRes = await tryAtomicRpc(db, 'ledger_update_transaction', {
+        p_id: op.txId,
+        p_fields: fields
+      });
+      if (rpcRes.supported) return rpcRes.data;
+    }
 
     const nonZeroDeltas = (op.balanceDeltas || []).filter(([, d]) => roundLedgerMoney(d) !== 0);
-    const balancesBefore = atomicBalanceAdjust ? {} : await readBalances(db, nonZeroDeltas);
-    const updateRes = await executeWithOptionalColumnFallback(
-      (patch) => db.from('transactions').update(patch).eq('id', op.txId).select().maybeSingle(),
-      fields,
-      ['to_amount']
-    );
-    if (updateRes.error) throw updateRes.error;
-    if (!updateRes.data) return null;
+    let balancesBefore = op.balancesBefore;
+    if (!balancesBefore && !atomicBalanceAdjust && !op.updatedOnServer) {
+      balancesBefore = await readBalances(db, nonZeroDeltas);
+      checkpoint({ ...op, balancesBefore });
+    }
 
-    await commitBalanceUpdates(db, balancesBefore, nonZeroDeltas, null, {
-      allowTriggerNoop: true,
-      atomicRpc: atomicBalanceAdjust
-    });
-    return updateRes.data;
+    let updatedRow = op.updatedRow || null;
+    if (!op.updatedOnServer) {
+      const updateRes = await executeWithOptionalColumnFallback(
+        (patch) => db.from('transactions').update(patch).eq('id', op.txId).select().maybeSingle(),
+        fields,
+        ['to_amount']
+      );
+      if (updateRes.error) {
+        if (/^[0-9A-Z]{5}$/.test(updateRes.error.code || '')) {
+          checkpoint({ ...op, balancesBefore: null });
+        }
+        throw updateRes.error;
+      }
+      if (!updateRes.data) return null;
+      updatedRow = updateRes.data;
+      checkpoint({ ...op, balancesBefore, updatedOnServer: true, updatedRow });
+    }
+
+    let appliedAccounts = op.appliedWallets || [];
+    const remainingDeltas = nonZeroDeltas.filter(([accountId]) => !appliedAccounts.includes(accountId));
+    await commitBalanceUpdates(
+      db,
+      balancesBefore || {},
+      remainingDeltas,
+      (accountId) => {
+        appliedAccounts = [...appliedAccounts, accountId];
+        checkpoint({ ...op, balancesBefore, updatedOnServer: true, updatedRow, appliedWallets: appliedAccounts });
+      },
+      { allowTriggerNoop: true, atomicRpc: atomicBalanceAdjust }
+    );
+    return updatedRow;
   }
 
   if (op.action === 'delete_tx') {
-    const rpcRes = await tryAtomicRpc(db, 'ledger_delete_transaction', { p_id: op.txId });
-    if (rpcRes.supported) return rpcRes.data;
+    const hasStartedFallback = Boolean(
+      op.deletedOnServer || op.balancesBefore || (op.appliedWallets && op.appliedWallets.length > 0)
+    );
+    if (!hasStartedFallback) {
+      const rpcRes = await tryAtomicRpc(db, 'ledger_delete_transaction', { p_id: op.txId });
+      if (rpcRes.supported) return rpcRes.data;
+    }
 
     const nonZeroDeltas = (op.reversalDeltas || []).filter(([, d]) => roundLedgerMoney(d) !== 0);
-    const balancesBefore = atomicBalanceAdjust ? {} : await readBalances(db, nonZeroDeltas);
-    const { data, error } = await db.from('transactions').delete().eq('id', op.txId).select('id').maybeSingle();
-    if (error) throw error;
-    if (!data) return { deleted: false, alreadyDeleted: true };
+    let balancesBefore = op.balancesBefore;
+    if (!balancesBefore && !atomicBalanceAdjust && !op.deletedOnServer) {
+      balancesBefore = await readBalances(db, nonZeroDeltas);
+      checkpoint({ ...op, balancesBefore });
+    }
 
-    await commitBalanceUpdates(db, balancesBefore, nonZeroDeltas, null, {
-      allowTriggerNoop: true,
-      atomicRpc: atomicBalanceAdjust
-    });
+    if (!op.deletedOnServer) {
+      const { data, error } = await db.from('transactions').delete().eq('id', op.txId).select('id').maybeSingle();
+      if (error) {
+        if (/^[0-9A-Z]{5}$/.test(error.code || '')) {
+          checkpoint({ ...op, balancesBefore: null });
+        }
+        throw error;
+      }
+      if (!data) return { deleted: false, alreadyDeleted: true };
+      checkpoint({ ...op, balancesBefore, deletedOnServer: true });
+    }
+
+    let appliedAccounts = op.appliedWallets || [];
+    const remainingDeltas = nonZeroDeltas.filter(([accountId]) => !appliedAccounts.includes(accountId));
+    await commitBalanceUpdates(
+      db,
+      balancesBefore || {},
+      remainingDeltas,
+      (accountId) => {
+        appliedAccounts = [...appliedAccounts, accountId];
+        checkpoint({ ...op, balancesBefore, deletedOnServer: true, appliedWallets: appliedAccounts });
+      },
+      { allowTriggerNoop: true, atomicRpc: atomicBalanceAdjust }
+    );
     return { deleted: true };
   }
 

@@ -34,7 +34,13 @@ function mergeDeltaPairs(basePairs = [], extraPairs = []) {
 function isLockedOp(op, activeOpId) {
   if (!op) return false;
   if (activeOpId && op.opId === activeOpId) return true;
-  if (op.action === 'insert_tx' && (op.balancesBefore || (Array.isArray(op.appliedWallets) && op.appliedWallets.length > 0))) {
+  if (
+    (op.action === 'insert_tx' || op.action === 'update_tx' || op.action === 'delete_tx') &&
+    (op.balancesBefore ||
+      op.updatedOnServer ||
+      op.deletedOnServer ||
+      (Array.isArray(op.appliedWallets) && op.appliedWallets.length > 0))
+  ) {
     return true;
   }
   return false;
@@ -227,11 +233,18 @@ export function compactOutboxOps(existingOps, incomingOp, { activeOpId = null } 
     );
     if (queuedUpdateIdx !== -1) {
       const target = ops[queuedUpdateIdx];
+      const prevRev = target.rev || 1;
+      const nextRev = prevRev + 1;
+      const prevRevDeltas = target.revDeltas
+        ? { ...target.revDeltas }
+        : { [prevRev]: Array.isArray(target.balanceDeltas) ? target.balanceDeltas : [] };
+      prevRevDeltas[nextRev] = Array.isArray(incomingOp.balanceDeltas) ? incomingOp.balanceDeltas : [];
       ops[queuedUpdateIdx] = {
         ...target,
-        rev: (target.rev || 1) + 1,
+        rev: nextRev,
         fields: { ...target.fields, ...incomingOp.fields },
         balanceDeltas: mergeDeltaPairs(target.balanceDeltas, incomingOp.balanceDeltas),
+        revDeltas: prevRevDeltas,
         retryCount: 0,
         nextAttemptAt: 0,
         lastError: '',
@@ -580,20 +593,30 @@ export function applyOutboxOverlay(snapshot, ops = []) {
         transactions[idx] = { ...transactions[idx], ...op.fields, pendingSync: true };
       }
       if (Array.isArray(op.balanceDeltas) && op.balanceDeltas.length > 0) {
-        wallets = applyChanges(wallets, new Map(op.balanceDeltas));
+        const applied = new Set(op.appliedWallets || []);
+        const pendingDeltas = new Map(op.balanceDeltas.filter(([walletId]) => !applied.has(walletId)));
+        if (pendingDeltas.size > 0) {
+          wallets = applyChanges(wallets, pendingDeltas);
+        }
       }
       continue;
     }
 
     if (op.action === 'delete_tx' && op.txId) {
       const idx = transactions.findIndex((tx) => tx.id === op.txId);
+      const applied = new Set(op.appliedWallets || []);
+      const pendingReversals = Array.isArray(op.reversalDeltas)
+        ? op.reversalDeltas.filter(([walletId]) => !applied.has(walletId))
+        : [];
       if (idx !== -1) {
         transactions = transactions
           .filter((tx) => tx.id !== op.txId)
           .map((tx) => (tx.split_parent_id === op.txId ? { ...tx, split_parent_id: null } : tx));
-        if (Array.isArray(op.reversalDeltas) && op.reversalDeltas.length > 0) {
-          wallets = applyChanges(wallets, new Map(op.reversalDeltas));
+        if (pendingReversals.length > 0) {
+          wallets = applyChanges(wallets, new Map(pendingReversals));
         }
+      } else if (op.deletedOnServer && pendingReversals.length > 0) {
+        wallets = applyChanges(wallets, new Map(pendingReversals));
       }
       continue;
     }
@@ -699,7 +722,31 @@ export function reconcileCachedWorkspace(cachedSnapshot, ops = []) {
 
   let unappliedOps;
   if (appliedTokens) {
-    unappliedOps = ops.filter((op) => !appliedTokens.has(getOutboxOpToken(op)));
+    const appliedRevByOpId = new Map();
+    for (const token of appliedTokens) {
+      const sep = String(token).lastIndexOf(':');
+      if (sep <= 0) continue;
+      const idPart = String(token).slice(0, sep);
+      const revPart = Number(String(token).slice(sep + 1));
+      if (Number.isFinite(revPart) && revPart > (appliedRevByOpId.get(idPart) || 0)) {
+        appliedRevByOpId.set(idPart, revPart);
+      }
+    }
+
+    unappliedOps = ops
+      .filter((op) => !appliedTokens.has(getOutboxOpToken(op)))
+      .map((op) => {
+        if (op.action !== 'update_tx' || !op.revDeltas) return op;
+        const prevAppliedRev = appliedRevByOpId.get(op.opId) || 0;
+        if (prevAppliedRev <= 0) return op;
+        let incrementalDeltas = [];
+        for (const [revKey, pairs] of Object.entries(op.revDeltas)) {
+          if (Number(revKey) > prevAppliedRev && Array.isArray(pairs)) {
+            incrementalDeltas = mergeDeltaPairs(incrementalDeltas, pairs);
+          }
+        }
+        return { ...op, balanceDeltas: incrementalDeltas };
+      });
     const unappliedInsertIds = new Set(
       unappliedOps.filter((op) => op.action === 'insert_tx' && op.payload?.id).map((op) => op.payload.id)
     );

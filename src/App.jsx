@@ -1370,10 +1370,13 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
           } catch (error) {
             queueSyncError = error;
           }
+        } else if (flushingOutboxRef.current) {
+          try {
+            await flushingOutboxRef.current;
+          } catch {}
         } else if (currentOps.some((op) => !op.permanentError && (!op.notBefore || Date.now() >= op.notBefore))) {
           scheduleOutboxDrain(0);
         }
-
         if (!mountedRef.current) return false;
 
         // Tiny ~200-byte change digest check avoids downloading rows when nothing changed on Supabase.
@@ -1496,7 +1499,7 @@ function WorkspaceApp({ session, isAuthChecking, isLoggingIn, setIsLoggingIn, lo
 
         if (!mountedRef.current) return false;
         // If an outbox write committed concurrently mid-fetch, schedule a quick re-pull instead of merging a stale snapshot.
-        if (committedEpochRef.current !== committedEpochBefore) {
+        if (committedEpochRef.current !== committedEpochBefore || flushingOutboxRef.current) {
           setTimeout(() => {
             if (mountedRef.current) fetchWorkspaceData(uid, { force: true });
           }, 150);
